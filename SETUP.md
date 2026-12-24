@@ -1,6 +1,6 @@
 # tmxcli setup
 
-Building needs the .NET 10 SDK. In `tools\tmxcli`:
+`tmxcli.exe` is committed, so using it needs no setup. Building needs the .NET 10 SDK. In `tools\tmxcli`:
 
 ```powershell
 dotnet test tests
@@ -16,4 +16,4 @@ dotnet publish src -c Release -r win-x64 -p:PublishAot=true -p:DebugType=none -o
 Move-Item -Force publish\tmxcli.exe .
 ```
 
-This needs Visual Studio's "Desktop development with C++" workload. The first line is there because the build runs `vswhere.exe` from the PATH and fails without it. The exe is git-ignored.
+This needs Visual Studio's "Desktop development with C++" workload. The first line is there because the build runs `vswhere.exe` from the PATH and fails without it. Commit the new `tmxcli.exe` with the source change; everyone gets it on their next pull.
