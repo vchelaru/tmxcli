@@ -83,12 +83,13 @@ static class Help
             "tmxcli set Level6Map.tmx Level6Map.tmx --layer GameplayLayer --box 10,5,3,1 --tile StandardTileset:0"),
         new("copy",
             "Copy a box of a layer within a map or from another map",
-            "tmxcli copy <in.tmx> <out.tmx> --layer <name> --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>]",
+            "tmxcli copy <in.tmx> <out.tmx> --layer <name> --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
             $$"""
             Reads --box from --layer and writes it with its top-left cell at --to. Flips are kept, and empty cells overwrite too.
             --to-layer <name>    Layer to write. Defaults to the --layer name.
             --from <source.tmx>  Read the box from this map instead of <in.tmx>. Tile ids are converted to <in.tmx>'s numbering; the
                                  command fails if <in.tmx> doesn't use a tileset the box needs.
+            --mirror h|v         Mirror the box left to right (h) or top to bottom (v): cells are reversed and each tile is flipped.
             {{Coords}}
             {{Output}}
             """,

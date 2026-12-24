@@ -48,6 +48,33 @@ public class CellEditTests
         Assert.Equal([1, 1, 5, 0, 0, 6 | V | D], Gids(output, "L"));
     }
 
+    [Theory]
+    [InlineData("h", new uint[] { 8, 5 | H, 1 | H, 3 | H, 6 | H | V | D, 0 })]
+    [InlineData("v", new uint[] { 0, 6 | D, 3 | V, 1 | V, 5 | V, 8 | H | V })]
+    public void CopyMirroredReversesCellsAndTogglesTheFlipOfTilesAlreadyFlipped(string direction, uint[] expected)
+    {
+        Cli.Run("copy", map, output, "--layer", "L", "--box", "0,0,3,2", "--to", "0,0", "--mirror", direction);
+        Assert.Equal(expected, Gids(output, "L"));
+        Cli.Run("copy", output, output, "--layer", "L", "--box", "0,0,3,2", "--to", "0,0", "--mirror", direction);
+        Assert.Equal(Gids(map, "L"), Gids(output, "L"));
+    }
+
+    [Fact]
+    public void CopyMirroredRendersAsTheMirrorImage()
+    {
+        var flipped = SmallMap("L", 1, 1 | D, 1 | H | D, 1 | V | D, 1 | H | V | D, 1 | H | V);
+        Cli.Run("copy", flipped, output, "--layer", "L", "--box", "0,0,3,2", "--to", "0,0", "--mirror", "h");
+        Assert.Equal(PixelRows(flipped).Select(row => row.Reverse()), PixelRows(output));
+
+        static IEnumerable<IEnumerable<byte>> PixelRows(string file)
+        {
+            var png = NewSmallPath(".png");
+            Cli.Run("render", file, png);
+            var image = ReadPng(png);
+            return image.Data.Where((_, i) => i % 4 == 0).Chunk(image.Width);
+        }
+    }
+
     [Fact]
     public void CopyBetweenMapsConvertsFirstgid()
     {

@@ -33,6 +33,9 @@ public class RefusalTests
     public void ACopyPastTheEdge() => Refuses("outside the 3x2 map", "copy", map, output, "--layer", "L", "--box", "0,0,2,1", "--to", "2,0");
 
     [Fact]
+    public void AnUnknownMirrorDirection() => Refuses("--mirror must be h or v", "copy", map, output, "--layer", "L", "--box", "0,0,1,1", "--to", "0,0", "--mirror", "x");
+
+    [Fact]
     public void ACopyWhoseTilesetTheTargetLacks() => Refuses("doesn't use tileset two",
         "copy", Write(MapXml(LayerXml("L", Empty), tilesets: "one")), output, "--from", map, "--layer", "L", "--box", "1,0,1,1", "--to", "0,0");
 
