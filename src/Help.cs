@@ -59,11 +59,14 @@ static class Help
             "tmxcli find Level6Map.tmx --type HomeBase"),
         new("render",
             "Render the map, a box or chosen layers to a PNG",
-            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden]",
+            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>]",
             $$"""
             Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel.
             --layer <name>   Draw only this layer, even if it is hidden. Repeat for more.
             --hidden         Also draw hidden layers, such as GameplayLayer.
+            --glue <screen>  Mark where the items placed in this Glue screen sit, and print each one's number, name, type and cell.
+                             "ON SolidCollision" means GameplayLayer is solid at the item's position. Only this file is read, so
+                             items placed in the screen it inherits from are missing.
             Object groups and parallax are not drawn.
             {{Coords}}
             """,

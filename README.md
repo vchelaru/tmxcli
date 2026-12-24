@@ -11,4 +11,5 @@ Building: [SETUP.md](SETUP.md).
 - Orthogonal, finite maps with base64 + gzip layers and single-image tilesets. Anything else is refused.
 - Tile animations in a `.tsx` are edited with `aecli`. Collision shapes, terrains and tilesets embedded in a map can't be edited.
 - `object` can't rotate objects or edit ones that come from a template.
+- `render --glue` only marks positions; it doesn't draw the items' art or read items from a base screen.
 - `render` skips object groups and parallax, and refuses layers with a pixel offset.

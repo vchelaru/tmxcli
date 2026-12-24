@@ -8,7 +8,7 @@ static class RenderCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("render", argv, 2, "box layer", "hidden");
+        var args = new Arguments("render", argv, 2, "box layer glue", "hidden");
         var map = new TmxMap(args.Positional[0]);
         var path = args.Positional[1];
         if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png path: {path}");
@@ -17,11 +17,28 @@ static class RenderCommand
         if (args.Has("layer") && hidden) throw new CliError("--layer already draws hidden layers; drop --hidden");
         var chosen = args.GetAll("layer")?.Select(map.FindLayer).ToArray();
 
+        var items = args.Get("glue") is { } screen ? GlueItem.Read(screen) : null;
+
         var canvas = new Canvas(map, box);
         foreach (var layer in map.Layers.Where(l => chosen?.Contains(l) ?? (l.Visible || hidden))) canvas.Draw(layer);
+        var legend = items?.Select((item, i) => Mark(map, canvas, item, i + 1)).ToArray();
         using (var file = File.Create(path))
             new ImageWriter().WritePng(canvas.Pixels, canvas.Width, canvas.Height, StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha, file);
-        return $"{canvas.Width}x{canvas.Height}";
+        var size = $"{canvas.Width}x{canvas.Height}";
+        return legend == null ? size : string.Join("\n", [size, legend.Length == 0 ? "no placed items" : "items (number name type cell)", .. legend]);
+    }
+
+    /// <summary>Draws an item's number at its position and returns its legend line.</summary>
+    static string Mark(TmxMap map, Canvas canvas, GlueItem item, int number)
+    {
+        var (x, y) = ((int)Math.Floor(item.X / map.TileWidth), (int)Math.Floor(item.Y / map.TileHeight));
+        var line = $"  {number} {Text.Quote(item.Name)} {item.Type[(item.Type.LastIndexOf('\\') + 1)..]} {x},{y}";
+        if (!canvas.DrawMarker(number, item.X, item.Y)) line += " outside the picture";
+        if (x < 0 || y < 0 || x >= map.Width || y >= map.Height) return line;
+        var solid = map.Layers.Where(l => l.Name.Equals("GameplayLayer", StringComparison.OrdinalIgnoreCase))
+            .Select(l => l.Gids[y * map.Width + x]).Where(gid => gid != 0).Select(map.TypeOf)
+            .FirstOrDefault(type => type?.EndsWith("SolidCollision", StringComparison.Ordinal) == true);
+        return solid == null ? line : $"{line} ON {solid}";
     }
 
     class Canvas(TmxMap map, CellBox box)
@@ -42,6 +59,43 @@ static class RenderCommand
             for (var y = box.Top; y < box.Bottom; y++)
                 for (var x = box.Left; x < box.Right; x++)
                     if (layer.Gids[y * map.Width + x] is not 0 and var gid) DrawTile(gid, (x - box.Left) * map.TileWidth, (y - box.Top) * map.TileHeight, opacity, tint);
+        }
+
+        // Digits 0 to 9, 3 wide and 5 high, a row per group of bits from the top.
+        static readonly int[] Digits = [0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111, 0b111_001_111_001_111, 0b101_101_111_001_001,
+            0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111, 0b111_101_111_001_111];
+
+        /// <summary>Draws a number in a box centered on a map position in pixels.</summary>
+        /// <returns>False when the position is outside the picture; nothing is drawn then.</returns>
+        public bool DrawMarker(int number, double mapX, double mapY)
+        {
+            var (x, y) = ((int)Math.Floor(mapX) - box.Left * map.TileWidth, (int)Math.Floor(mapY) - box.Top * map.TileHeight);
+            if (x < 0 || y < 0 || x >= Width || y >= Height) return false;
+            const int scale = 2, digitWidth = 4 * scale, padding = 3;
+            var text = $"{number}";
+            var (w, h) = (text.Length * digitWidth - scale + padding * 2, 5 * scale + padding * 2);
+            var (left, top) = (x - w / 2, y - h / 2);
+            for (var j = 0; j < h; j++)
+                for (var i = 0; i < w; i++)
+                {
+                    var edge = i == 0 || j == 0 || i == w - 1 || j == h - 1;
+                    SetPixel(left + i, top + j, edge || IsInk(i - padding, j - padding) ? White : Magenta);
+                }
+            return true;
+
+            bool IsInk(int i, int j)
+            {
+                if (i < 0 || j < 0 || i / digitWidth >= text.Length || j / scale >= 5 || i % digitWidth / scale >= 3) return false;
+                return (Digits[text[i / digitWidth] - '0'] >> (14 - (j / scale * 3 + i % digitWidth / scale)) & 1) != 0;
+            }
+        }
+
+        static ReadOnlySpan<byte> White => [255, 255, 255, 255];
+        static ReadOnlySpan<byte> Magenta => [200, 0, 120, 255];
+
+        void SetPixel(int x, int y, ReadOnlySpan<byte> color)
+        {
+            if (x >= 0 && y >= 0 && x < Width && y < Height) color.CopyTo(Pixels.AsSpan((y * Width + x) * 4));
         }
 
         static double Number(Layer layer, string attribute, double fallback) =>
