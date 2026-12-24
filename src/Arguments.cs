@@ -1,0 +1,45 @@
+namespace TmxCli;
+
+/// <summary>A command's arguments, checked against the options it takes.</summary>
+class Arguments
+{
+    readonly Dictionary<string, List<string>> options = [];
+
+    public List<string> Positional { get; } = [];
+
+    /// <param name="withValue">Options that take a value, separated by spaces.</param>
+    /// <param name="switches">Options that don't, separated by spaces.</param>
+    public Arguments(string command, string[] args, int positionals, string withValue = "", string switches = "")
+    {
+        var usage = $"\nUsage: {Help.Find(command)!.Usage}\nRun \"tmxcli {command} --help\" for details.";
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--", StringComparison.Ordinal)) { Positional.Add(args[i]); continue; }
+            var name = args[i][2..];
+            var takesValue = withValue.Split(' ').Contains(name);
+            if (name == "" || (!takesValue && !switches.Split(' ').Contains(name))) throw new CliError($"unknown option {args[i]}{usage}");
+            if (takesValue && i + 1 == args.Length) throw new CliError($"{args[i]} needs a value{usage}");
+            if (!options.TryGetValue(name, out var values)) options[name] = values = [];
+            values.Add(takesValue ? args[++i] : "");
+        }
+        if (Positional.Count != positionals) throw new CliError($"expected {positionals} argument(s), got {Positional.Count}{usage}");
+    }
+
+    public bool Has(string option) => options.ContainsKey(option);
+
+    public List<string>? GetAll(string option) => options.GetValueOrDefault(option);
+
+    public string? Get(string option) => GetAll(option) switch
+    {
+        null => null,
+        [var only] => only,
+        var many => throw new CliError($"--{option} was given {many.Count} times"),
+    };
+
+    public string Require(string option) => Get(option) ?? throw new CliError($"--{option} is required");
+
+    /// <summary>Which of these options was given; an error unless it is exactly one.</summary>
+    public string OneOf(params string[] names) => names.Where(Has).ToArray() is [var only]
+        ? only
+        : throw new CliError($"give exactly one of {string.Join(", ", names.Select(n => "--" + n))}");
+}

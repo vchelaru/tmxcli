@@ -1,0 +1,55 @@
+namespace TmxCli;
+
+/// <summary>A box of cells. Right and Bottom are exclusive.</summary>
+record struct CellBox(int Left, int Top, int Right, int Bottom)
+{
+    public readonly int Width => Right - Left;
+    public readonly int Height => Bottom - Top;
+
+    /// <summary>"x,y,w,h", as the --box option takes it.</summary>
+    public override readonly string ToString() => $"{Left},{Top},{Width},{Height}";
+
+    /// <summary>The box itself, or an error when part of it is off the map.</summary>
+    public readonly CellBox InsideOf(TmxMap map) => Left < 0 || Top < 0 || Right > map.Width || Bottom > map.Height
+        ? throw new CliError($"box {this} is outside the {map.Width}x{map.Height} map {map.File}")
+        : this;
+
+    public static CellBox Parse(TmxMap map, string box) => Numbers(box, 4) is [var x, var y, > 0 and var w, > 0 and var h]
+        ? new CellBox(x, y, x + w, y + h).InsideOf(map)
+        : throw new CliError($"expected --box x,y,w,h in whole cells, w and h > 0: {box}");
+
+    public static CellBox ParseCell(TmxMap map, string at)
+    {
+        var (x, y) = ParsePair(at);
+        return new CellBox(x, y, x + 1, y + 1).InsideOf(map);
+    }
+
+    public static (int X, int Y) ParsePair(string pair) => Numbers(pair, 2) is [var x, var y]
+        ? (x, y)
+        : throw new CliError($"expected x,y in whole cells: {pair}");
+
+    static int[]? Numbers(string list, int count)
+    {
+        var parts = list.Split(',');
+        var numbers = new int[parts.Length];
+        for (var i = 0; i < parts.Length; i++) if (!int.TryParse(parts[i], out numbers[i])) return null;
+        return numbers.Length == count ? numbers : null;
+    }
+}
+
+/// <summary>Prints lists of cell indexes.</summary>
+static class CellList
+{
+    public static CellBox Bounds(int mapWidth, List<int> cells) => new(
+        cells.Min(i => i % mapWidth), cells.Min(i => i / mapWidth), cells.Max(i => i % mapWidth) + 1, cells.Max(i => i / mapWidth) + 1);
+
+    /// <summary>One line per row: "  12: 3-9,14".</summary>
+    public static IEnumerable<string> Lines(int mapWidth, List<int> cells) => cells.GroupBy(i => i / mapWidth).Select(row =>
+    {
+        var runs = new List<(int First, int Last)>();
+        foreach (var x in row.Select(i => i % mapWidth))
+            if (runs.Count > 0 && runs[^1].Last == x - 1) runs[^1] = (runs[^1].First, x);
+            else runs.Add((x, x));
+        return $"  {row.Key}: {string.Join(",", runs.Select(r => r.First == r.Last ? $"{r.First}" : $"{r.First}-{r.Last}"))}";
+    });
+}

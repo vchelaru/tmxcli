@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>TmxCli</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebuggerSupport Condition="'$(Configuration)' == 'Release'">false</DebuggerSupport>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
+    <PackageReference Include="StbImageWriteSharp" Version="1.16.7" />
+    <InternalsVisibleTo Include="tmxcli.Tests" />
+  </ItemGroup>
+
+</Project>
