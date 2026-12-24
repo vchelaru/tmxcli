@@ -49,20 +49,23 @@ static class TestFiles
             $"""<tileset name="x" tilewidth="2" tileheight="2" tilecount="4" columns="2"><image source="art.png" width="4" height="4"/>{tiles}</tileset>""";
     }
 
+    /// <summary>The game's tilesets that sit in Content itself.</summary>
+    public static string[] RepoTilesets => Directory.GetFiles(Content, "*.tsx");
     public static string RepoMap(string file) => Path.Combine(Content, file);
     public static string Level(string name) => RepoMap(RepoMaps.Single(m => Path.GetFileName(m) == name + ".tmx"));
     /// <summary>A new path next to another file.</summary>
     public static string NewPath(string beside, string extension = ".tmx") =>
         Path.Combine(Path.GetDirectoryName(beside)!, $"out{Interlocked.Increment(ref count)}{extension}");
     public static string NewSmallPath(string extension = ".tmx") => NewPath(Path.Combine(Small, "x"), extension);
+    public static string SmallTileset => Path.Combine(Small, "one.tsx");
     public static string FolderWithoutTilesets => Root;
 
     /// <summary>The file with one char per byte.</summary>
     public static string Bytes(string file) => Encoding.Latin1.GetString(File.ReadAllBytes(file));
 
-    public static string Write(string latin1)
+    public static string Write(string latin1, string extension = ".tmx")
     {
-        var file = NewSmallPath();
+        var file = NewSmallPath(extension);
         File.WriteAllBytes(file, Encoding.Latin1.GetBytes(latin1));
         return file;
     }

@@ -28,6 +28,17 @@ public class RenderTests
     public void DrawsAnAnimatedTilesFirstFrame() => Assert.Equal([2, 3, 6, 7], TopLeftCell(SmallMap("L", 8, 0, 0, 0, 0, 0)));
 
     [Fact]
+    public void DrawsTint()
+    {
+        var map = Write(MapXml(LayerXml("L", [4, 0, 0, 0, 0, 0], " tintcolor=\"#80ff8000\"")));
+        Cli.Run("render", map, png);
+        // Tile 3's first pixel has the gray value 10.
+        Assert.Equal([10, 5, 0, 128], ReadPng(png).Data[..4]);
+        // Over an opaque layer.
+        Assert.Equal([5, 6, 9, 10], TopLeftCell(Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0]) + LayerXml("Top", [4, 0, 0, 0, 0, 0], " tintcolor=\"#80ffffff\"")))));
+    }
+
+    [Fact]
     public void DrawsOpacityAndHiddenLayersOnlyWhenAsked()
     {
         var map = Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0]) + LayerXml("Top", [4, 0, 0, 0, 0, 0], " visible=\"0\" opacity=\"0.5\"")));

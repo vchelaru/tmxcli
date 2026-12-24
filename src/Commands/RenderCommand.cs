@@ -35,21 +35,19 @@ static class RenderCommand
 
         public void Draw(Layer layer)
         {
-            var tint = layer.Element["tintcolor"];
-            if (!string.IsNullOrEmpty(tint) && tint.ToLowerInvariant() is not ("#ffffff" or "#ffffffff"))
-                throw new CliError($"layer {Text.Quote(layer.Name)} has tint {tint}; rendering tinted layers is not supported");
+            var tint = Tint.Of(layer.Element);
             if (Number(layer, "offsetx", 0) != 0 || Number(layer, "offsety", 0) != 0)
                 throw new CliError($"layer {Text.Quote(layer.Name)} has a pixel offset; rendering offset layers is not supported");
             var opacity = Number(layer, "opacity", 1);
             for (var y = box.Top; y < box.Bottom; y++)
                 for (var x = box.Left; x < box.Right; x++)
-                    if (layer.Gids[y * map.Width + x] is not 0 and var gid) DrawTile(gid, (x - box.Left) * map.TileWidth, (y - box.Top) * map.TileHeight, opacity);
+                    if (layer.Gids[y * map.Width + x] is not 0 and var gid) DrawTile(gid, (x - box.Left) * map.TileWidth, (y - box.Top) * map.TileHeight, opacity, tint);
         }
 
         static double Number(Layer layer, string attribute, double fallback) =>
             layer.Element[attribute] is { } value ? double.Parse(value, CultureInfo.InvariantCulture) : fallback;
 
-        void DrawTile(uint gid, int left, int top, double opacity)
+        void DrawTile(uint gid, int left, int top, double opacity, Tint tint)
         {
             var (tileset, id) = map.TileOf(gid);
             var details = tileset.Details;
@@ -64,17 +62,18 @@ static class RenderCommand
                     var sx = (gid & Gid.H) != 0 ? tw - 1 - x : x;
                     var sy = (gid & Gid.V) != 0 ? th - 1 - y : y;
                     if ((gid & Gid.D) != 0) (sx, sy) = (sy, sx);
-                    Blend(image.Data, ((tileY + sy) * image.Width + tileX + sx) * 4, ((top + y) * Width + left + x) * 4, opacity);
+                    Blend(image.Data, ((tileY + sy) * image.Width + tileX + sx) * 4, ((top + y) * Width + left + x) * 4, opacity, tint);
                 }
         }
 
-        void Blend(byte[] source, int s, int d, double opacity)
+        void Blend(byte[] source, int s, int d, double opacity, Tint tint)
         {
-            var sourceAlpha = source[s + 3] / 255.0 * opacity;
+            var sourceAlpha = source[s + 3] / 255.0 * opacity * tint.A / 255.0;
             if (sourceAlpha == 0) return;
             var underAlpha = Pixels[d + 3] / 255.0 * (1 - sourceAlpha);
             var alpha = sourceAlpha + underAlpha;
-            for (var c = 0; c < 3; c++) Pixels[d + c] = Round((source[s + c] * sourceAlpha + Pixels[d + c] * underAlpha) / alpha);
+            for (var c = 0; c < 3; c++)
+                Pixels[d + c] = Round((source[s + c] * (c == 0 ? tint.R : c == 1 ? tint.G : tint.B) / 255.0 * sourceAlpha + Pixels[d + c] * underAlpha) / alpha);
             Pixels[d + 3] = Round(alpha * 255);
         }
 

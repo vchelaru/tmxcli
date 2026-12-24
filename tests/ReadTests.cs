@@ -14,7 +14,7 @@ public class ReadTests
         var file = Write(MapXml(
             " <properties>\r\n  <property name=\"P\" type=\"int\" value=\"3\"/>\r\n </properties>\r\n" +
             LayerXml("L", [1, 1, 0, 0, 0, 0], " visible=\"0\" locked=\"1\" opacity=\"0.5\" tintcolor=\"#ffffff\"") +
-            " <objectgroup id=\"3\" name=\"My G\" visible=\"0\"><properties><property name=\"Q\">a &amp; b</property></properties><object id=\"1\"/></objectgroup>\r\n"));
+            " <objectgroup id=\"3\" name=\"My G\" visible=\"0\" locked=\"1\" parallaxx=\"2\"><properties><property name=\"Q\">a &amp; b</property></properties><object id=\"1\"/></objectgroup>\r\n"));
         Assert.Equal(string.Join("\n",
             "map 3x2 cells, 2x2 tiles",
             "  P = 3 (int)",
@@ -23,7 +23,7 @@ public class ReadTests
             "  two firstgid=5 tiles=4 two.tsx",
             "layers (first is drawn first)",
             "  L cells=2 hidden locked opacity=0.5",
-            "  \"My G\" objects=1 hidden (object group)",
+            "  \"My G\" objects=1 hidden locked parallaxx=2 (object group)",
             "    Q = a & b"), Cli.Run("info", file));
     }
 
@@ -69,7 +69,7 @@ public class ReadTests
     [Fact]
     public void HelpCoversEveryCommand()
     {
-        foreach (var command in new[] { "info", "tiles", "find", "render", "set", "copy", "layer", "diff" })
+        foreach (var command in new[] { "info", "tiles", "find", "render", "set", "copy", "layer", "resize", "objects", "object", "tileset", "tile", "diff" })
         {
             Assert.Contains($"\n  {command} ", Cli.Run("--help"));
             Assert.Contains($"\n\nUsage: tmxcli {command} ", Cli.Run(command, "--help"));

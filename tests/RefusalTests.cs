@@ -44,8 +44,9 @@ public class RefusalTests
     public void AnUnknownLayer() => Refuses("Layers: L", "tiles", map, "--layer", "X");
 
     [Theory]
-    [InlineData("--rename", "L", "--name", "L"), InlineData("--add", "L")]
-    public void ATakenLayerName(params string[] args) => Refuses("already has a layer", ["layer", map, output, .. args]);
+    [InlineData("--rename", "L", "--name", "G"), InlineData("--add", "L"), InlineData("--add", "G", "--objects")]
+    public void ATakenLayerName(params string[] args) =>
+        Refuses("already has a layer", ["layer", Write(MapXml(LayerXml("L", Empty) + " <objectgroup id=\"2\" name=\"G\"/>\r\n")), output, .. args]);
 
     [Fact]
     public void AnUnknownOption() => Refuses("unknown option --layr", "info", map, "--layr", "L");
@@ -79,7 +80,49 @@ public class RefusalTests
         "info", Write(MapXml(LayerXml("L", Empty).Replace("encoding=\"base64\" compression=\"gzip\"", "encoding=\"csv\""))));
 
     [Theory]
-    [InlineData(" tintcolor=\"#ff0000\"", "tinted"), InlineData(" offsetx=\"4\"", "pixel offset")]
-    public void RenderingATintOrOffset(string attribute, string message) =>
-        Refuses(message, "render", Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0], attribute))), NewSmallPath(".png"));
+    [InlineData("needs --group", "--add", "point", "--at", "1,1"), InlineData("--at is required", "--add", "point", "--group", "G")]
+    [InlineData("takes one of", "--add", "circle", "--group", "G", "--at", "1,1"), InlineData("needs --points", "--add", "polygon", "--group", "G", "--at", "1,1")]
+    [InlineData("at least 3 points", "--add", "polygon", "--group", "G", "--at", "1,1", "--points", "0,0 1,1"), InlineData("doesn't apply to a point", "--add", "point", "--group", "G", "--at", "1,1", "--size", "2,2")]
+    [InlineData("--points doesn't apply", "--add", "point", "--group", "G", "--at", "1,1", "--points", "0,0 1,1"), InlineData("no object group named X", "--add", "point", "--group", "X", "--at", "1,1")]
+    [InlineData("no object has id 9", "--remove", "9"), InlineData("2 objects have id 8", "--remove", "8"), InlineData("doesn't apply to --remove", "--remove", "1", "--at", "1,1")]
+    [InlineData("something to change", "--set", "1"), InlineData("has no size", "--set", "1", "--size", "1,1"), InlineData("has no points", "--set", "2", "--points", "0,0 1,1")]
+    [InlineData("template", "--set", "3", "--at", "1,1"), InlineData("custom type", "--set", "2", "--prop", "E=1"), InlineData("not a value for the int", "--set", "2", "--prop", "N=x")]
+    [InlineData("not a value for the bool", "--set", "2", "--prop", "B:bool=yes"), InlineData("given twice", "--set", "2", "--prop", "N=1", "--remove-prop", "N"), InlineData("<name>=<value>", "--set", "2", "--prop", "N")]
+    [InlineData("can't be negative", "--set", "2", "--size", "-1,1"), InlineData("two numbers", "--set", "2", "--at", "1")]
+    public void ObjectEditsThatMakeNoSense(string message, params string[] args) => Refuses(message, ["object", Write(MapXml("", "", """
+        orientation="orthogonal" infinite="0"
+        """).Replace("</map>", """
+        <objectgroup id="1" name="G"><object id="1" x="0" y="0"><point/></object>
+        <object id="2" x="0" y="0"><properties><property name="E" propertytype="Kind" value="a"/><property name="N" type="int" value="1"/></properties></object>
+        <object id="3" template="a.tx"/><object id="8" x="0" y="0"/><object id="8" x="0" y="0"/></objectgroup></map>
+        """)), output, .. args]);
+
+    [Theory]
+    [InlineData("--size", "0,2", "at least 1"), InlineData("--size", "3", "x,y"), InlineData("--anchor", "north", "takes one of")]
+    public void AResizeThatMakesNoSense(string option, string value, string message) =>
+        Refuses(message, option == "--size" ? ["resize", map, output, option, value] : ["resize", map, output, "--size", "4,4", option, value]);
+
+    [Theory]
+    [InlineData("--id is required", "--type", "A"), InlineData("from 0 to 3", "--id", "4", "--type", "A"), InlineData("give --type", "--id", "0")]
+    [InlineData("0 or more", "--id", "0", "--probability", "-1"), InlineData("aecli", "--id", "0", "--prop", "Name=x"), InlineData("aecli", "--id", "0", "--remove-prop", "ParentId")]
+    public void TileEditsThatMakeNoSense(string message, params string[] args) => Refuses(message, ["tile", SmallTileset, NewSmallPath(".tsx"), .. args]);
+
+    [Fact]
+    public void ATilesetWhoseImageWouldNotResolve() =>
+        Refuses("its image path art.png would not resolve", "tile", SmallTileset, Path.Combine(FolderWithoutTilesets, "x.tsx"), "--id", "0", "--type", "A");
+
+    [Fact]
+    public void AMapWhereATilesetBelongs() => Refuses("not a .tsx tileset", "tileset", map);
+
+    [Fact]
+    public void RenderingAnOffset() => Refuses("pixel offset", "render", Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0], " offsetx=\"4\""))), NewSmallPath(".png"));
+
+    [Theory]
+    [InlineData("--opacity", "1.1", "0 to 1"), InlineData("--opacity", "-0.1", "0 to 1"), InlineData("--opacity", "0,5", "0 to 1")]
+    [InlineData("--tint", "red", "#rrggbb"), InlineData("--tint", "#fff", "#rrggbb"), InlineData("--parallax", "1", "two numbers")]
+    public void ALayerSettingThatIsntOne(string option, string value, string message) => Refuses(message, "layer", map, output, "--set", "L", option, value);
+
+    [Theory]
+    [InlineData("--set needs", "--set", "L"), InlineData("don't apply to --show", "--show", "L", "--opacity", "1"), InlineData("--objects doesn't apply", "--show", "L", "--objects")]
+    public void LayerOptionsThatDontGoTogether(string message, params string[] args) => Refuses(message, ["layer", map, output, .. args]);
 }

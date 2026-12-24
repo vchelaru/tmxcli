@@ -17,27 +17,24 @@ static class InfoCommand
             if (element.Name == "layer")
             {
                 var layer = map.Layers.First(l => l.Element == element);
-                var line = $"  {Text.Quote(layer.Name)} cells={layer.Gids.Count(g => g != 0)}";
-                if (!layer.Visible) line += " hidden";
-                if (element["locked"] == "1") line += " locked";
-                foreach (var name in Notable)
-                    if (element[name] is { Length: > 0 } value && !value.Equals("#ffffff", StringComparison.OrdinalIgnoreCase)) line += $" {name}={value}";
-                output.Add(line);
+                output.Add($"  {Text.Quote(layer.Name)} cells={layer.Gids.Count(g => g != 0)}{Settings(element)}");
             }
             else if (element.Name == "objectgroup")
-                output.Add($"  {Text.Quote(element["name"] ?? "")} objects={element.All("object").Count()}{(element["visible"] == "0" ? " hidden" : "")} (object group)");
+                output.Add($"  {Text.Quote(element["name"] ?? "")} objects={element.All("object").Count()}{Settings(element)} (object group)");
             else continue;
             AddProperties(element, "    ");
         }
         return string.Join("\n", output);
 
-        void AddProperties(XmlElement owner, string indent)
+        static string Settings(XmlElement layer)
         {
-            foreach (var p in owner.First("properties")?.All("property") ?? [])
-            {
-                var value = p["value"] ?? XmlElement.Unescape(map.Source[p.ContentStart..p.ContentEnd]);
-                output.Add($"{indent}{p["name"]} = {value}{(p["type"] is { Length: > 0 } type ? $" ({type})" : "")}");
-            }
+            var line = layer["visible"] == "0" ? " hidden" : "";
+            if (layer["locked"] == "1") line += " locked";
+            foreach (var name in Notable)
+                if (layer[name] is { Length: > 0 } value && !value.Equals("#ffffff", StringComparison.OrdinalIgnoreCase)) line += $" {name}={value}";
+            return line;
         }
+
+        void AddProperties(XmlElement owner, string indent) => output.AddRange(Properties.Describe(map.Source, owner, indent));
     }
 }

@@ -21,6 +21,12 @@ static class Help
         from which the map's tileset paths still resolve.
         """;
 
+    const string Property = """
+        --prop <name>=<value>         Set a custom property. A new one is a string; write <name>:<type>=<value> for int, float, bool, color,
+                                      file or object. An existing one keeps its type unless you give one. Repeat for more.
+        --remove-prop <name>          Repeat for more.
+        """;
+
     static readonly CommandHelp[] Commands =
     [
         new("info",
@@ -28,7 +34,8 @@ static class Help
             "tmxcli info <map.tmx>",
             $$"""
             Layers and object groups are listed in file order: the first is drawn first, so later ones cover it.
-            Each layer shows its count of painted cells, and "hidden", "locked", opacity, tint and parallax when set.
+            Each layer shows its count of painted cells, and "hidden", "locked", opacity, tint and parallax when set. "tmxcli objects" lists the
+            objects themselves.
             """,
             "tmxcli info Level6Map.tmx"),
         new("tiles",
@@ -54,7 +61,7 @@ static class Help
             "Render the map, a box or chosen layers to a PNG",
             "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden]",
             $$"""
-            Draws tile layers with their opacity, animated tiles at their first frame, at one image pixel per art pixel.
+            Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel.
             --layer <name>   Draw only this layer, even if it is hidden. Repeat for more.
             --hidden         Also draw hidden layers, such as GameplayLayer.
             Object groups and parallax are not drawn.
@@ -87,17 +94,79 @@ static class Help
             """,
             "tmxcli copy Level6Map.tmx Level6Map.tmx --from Level8Map.tmx --layer Ground --box 0,0,8,6 --to 20,12"),
         new("layer",
-            "Add, rename, move, remove, show or hide a tile layer",
-            "tmxcli layer <in.tmx> <out.tmx> (--add | --rename | --move | --remove | --show | --hide) <name> [--name <new>] [--above <layer> | --below <layer>]",
+            "Add, rename, move or remove a tile layer or object group, or change its settings",
+            "tmxcli layer <in.tmx> <out.tmx> (--add | --rename | --move | --remove | --show | --hide | --lock | --unlock | --set) <name> [options]",
             $$"""
-            --add <name>      Add an empty layer. Goes above the topmost tile layer unless --above or --below is given.
+            --add <name>      Add an empty tile layer, or an object group with --objects. A tile layer goes above the topmost tile layer
+                              and an object group above everything, unless --above <layer> or --below <layer> is given.
             --rename <name>   Needs --name <new>.
-            --move <name>     Needs --above or --below.
-            --remove, --show, --hide <name>
+            --move <name>     Needs --above <layer> or --below <layer>.
+            --remove, --show, --hide, --lock, --unlock <name>
+            --set <name>      Needs one or more of these:
+              --opacity <0..1>
+              --tint <#rrggbb | #aarrggbb | none>
+              --parallax <x,y>   1,1 is normal.
             "Above" is later in the file, so drawn on top.
             {{Output}}
             """,
             "tmxcli layer MapFile.tmx MapFile.tmx --add Reveal_12 --above Reveal_11"),
+        new("resize",
+            "Change the map's size, moving its content if asked",
+            "tmxcli resize <in.tmx> <out.tmx> --size w,h [--anchor <where> | --offset x,y] [--crop]",
+            $$"""
+            --size w,h        The new size in tiles.
+            --anchor <where>  The part of the map that stays at its edge: top-left (the default), top, top-right, left, center, right,
+                              bottom-left, bottom or bottom-right. "right" adds or cuts columns on the left.
+            --offset x,y      Move the content by this many tiles instead.
+            --crop            Allow cutting off painted cells and objects. Without it the command fails and lists what would be lost.
+            Growing or cutting on the left or top moves the content on the map, but not what the game places itself, such as entities put
+            in the screen with Glue. Grow on the right and bottom, or move those too.
+            Objects move with the tiles. One that is partly on the new map stays, and so does one that was already off the old map.
+            {{Output}}
+            """,
+            "tmxcli resize Level11Map.tmx Level11Map.tmx --size 70,44 --anchor left"),
+        new("objects",
+            "List the objects of every object group, or of one",
+            "tmxcli objects <map.tmx> [--group <name>]",
+            """
+            Prints each object's id, shape, name, type, place, size, points and custom properties. Places and sizes are in pixels from the
+            map's top-left corner; points are relative to the object's place.
+            """,
+            "tmxcli objects Level20Map.tmx"),
+        new("object",
+            "Add, change or remove an object",
+            "tmxcli object <in.tmx> <out.tmx> (--add <shape> --group <name> | --set <id> | --remove <id>) [options]",
+            $$"""
+            --add <shape>   rectangle, point, polygon or polyline. Needs --at, and --points for the last two.
+            --set <id>      Change what the options say. "tmxcli objects" shows the ids.
+            Options:
+            --at x,y                      In pixels from the map's top-left corner.
+            --size w,h                    For rectangles, in pixels.
+            --points "x,y x,y ..."        Relative to --at.
+            --name <text>, --type <text>  "" clears it.
+            {{Property}}
+            Add, remove and change object groups with "tmxcli layer".
+            {{Output}}
+            """,
+            "tmxcli object Level20Map.tmx Level20Map.tmx --add polygon --group \"Object Layer 1\" --at 80,368 --points \"0,0 0,80 48,80\" --type HillCollision --prop DownhillX:float=1"),
+        new("tileset",
+            "List a .tsx tileset's tiles that have a type, probability, animation, collision shape or custom property",
+            "tmxcli tileset <set.tsx> [--id <id>]... [--type <type>]",
+            "\"animated\" marks the tile that holds an animation; \"aecli describe <set.tsx>\" shows and \"aecli edit\" changes its frames.",
+            "tmxcli tileset StandardTileset.tsx --type SolidCollision"),
+        new("tile",
+            "Change the type, probability or custom properties of tiles in a .tsx tileset",
+            "tmxcli tile <in.tsx> <out.tsx> --id <id> [--id <id>]... [options]",
+            $$"""
+            The change applies to every map that uses the tileset.
+            --type <text>                 "" clears it.
+            --probability <number>        How often Tiled's random and terrain painting picks the tile. 1 is normal.
+            {{Property}}
+            The properties Name and ParentId are refused: aecli keeps animation names and groups in them. Use aecli for animations.
+            Only the text that has to change is rewritten. <out.tsx> may be the same file as the input. It must sit in a folder from which
+            the image path still resolves.
+            """,
+            "tmxcli tile StandardTileset.tsx StandardTileset.tsx --id 42 --id 43 --type SolidCollision"),
         new("diff",
             "List the cells that differ between two maps, per layer",
             "tmxcli diff <a.tmx> <b.tmx>",
@@ -118,7 +187,7 @@ static class Help
         var width = Commands.Max(c => c.Name.Length);
         var list = string.Join("\n", Commands.Select(c => $"  {c.Name.PadRight(width)}  {c.Summary}"));
         return $"""
-            tmxcli - read, render and edit Tiled .tmx maps.
+            tmxcli - read, render and edit Tiled .tmx maps and .tsx tilesets.
 
             Usage: tmxcli <command> [args]
                    tmxcli <command> --help    full usage, options and an example
@@ -127,7 +196,7 @@ static class Help
             {list}
 
             Supports orthogonal, finite maps with base64+gzip layers. Anything else is refused with a message.
-            It doesn't edit objects, .tsx files or the map size.
+            Tile animations in a .tsx are edited with aecli.
             """.ReplaceLineEndings("\n");
     }
 

@@ -21,10 +21,13 @@ class XmlElement(string name, int start)
     public int ContentStart { get; private set; }
     /// <summary>Index of the closing tag, or of the element's end when it is self-closing.</summary>
     public int ContentEnd { get; private set; }
+    /// <summary>Written as &lt;a/&gt;.</summary>
+    public bool IsSelfClosing { get; private set; }
     /// <summary>Index just past the element.</summary>
     public int End { get; private set; }
 
     public string? this[string attribute] => attributes.TryGetValue(attribute, out var a) ? a.Value : null;
+    public int AttributeCount => attributes.Count;
     /// <summary>An attribute's text, including the whitespace before it.</summary>
     public (int Start, int End)? AttributeSpan(string attribute) => attributes.TryGetValue(attribute, out var a) ? (a.Start, a.End) : null;
     public IEnumerable<XmlElement> All(string child) => Children.Where(c => c.Name == child);
@@ -61,6 +64,7 @@ class XmlElement(string name, int start)
                         at = close + 1;
                     }
                     element.ContentStart = element.ContentEnd = element.End = text.IndexOf('>', at) + 1;
+                    element.IsSelfClosing = isEmpty;
                     if (!isEmpty) open.Push(element);
                 }
                 else if (reader.NodeType == XmlNodeType.EndElement)
@@ -78,7 +82,7 @@ class XmlElement(string name, int start)
     public static string Unescape(string latin1) => WebUtility.HtmlDecode(Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(latin1)));
 
     public static string EscapeAttribute(string value) => Encoding.Latin1.GetString(Encoding.UTF8.GetBytes(
-        value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;")));
+        value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;").Replace("\r", "&#13;").Replace("\n", "&#10;").Replace("\t", "&#9;")));
 
     static List<int> LineStarts(string text, int start)
     {

@@ -43,6 +43,39 @@ public class LayerEditTests
     }
 
     [Fact]
+    public void LockThenUnlock()
+    {
+        var locked = MapXml(L.Replace("height=\"2\"", "height=\"2\" locked=\"1\"") + Group + M);
+        Assert.Equal(locked, Edit(Original, "--lock", "L"));
+        Assert.Equal(Original, Edit(locked, "--unlock", "L"));
+        Assert.Equal(locked, Edit(locked, "--lock", "L"));
+        Assert.Equal(Original, Edit(Original, "--unlock", "L"));
+    }
+
+    [Fact]
+    public void SettingsGoWhereTiledPutsThemAndTheirDefaultsAreLeftOut()
+    {
+        var plain = MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0], " locked=\"1\" offsetx=\"4\"") + Group);
+        var set = plain.Replace(" offsetx=\"4\"", " opacity=\"0.5\" tintcolor=\"#ff8000\" offsetx=\"4\" parallaxx=\"0.25\"");
+        Assert.Equal(set, Edit(plain, "--set", "L", "--parallax", "0.25,1", "--tint", "#FF8000", "--opacity", ".5"));
+        Assert.Equal(set, Edit(set, "--set", "L", "--opacity", "0.50"));
+        Assert.Equal(plain, Edit(set, "--set", "L", "--opacity", "1", "--tint", "none", "--parallax", "1,1"));
+        Assert.Equal(set.Replace("0.25", "2").Replace("#ff8000", "#80ff8000"), Edit(set, "--set", "L", "--parallax", "2,1", "--tint", "#80ff8000"));
+    }
+
+    [Fact]
+    public void ObjectGroupsAreLayersToo()
+    {
+        var changed = Group.Replace("\"G\"", "\"G\" visible=\"0\" opacity=\"0.5\"");
+        Assert.Equal(MapXml(L + changed + M), Edit(Edit(Original, "--set", "G", "--opacity", "0.5"), "--hide", "G"));
+        Assert.Equal(MapXml(Group + L + M), Edit(Original, "--move", "G", "--below", "L"));
+        Assert.Equal(MapXml(L + M), Edit(Original, "--remove", "G"));
+        Assert.Equal(MapXml(L + M + " <objectgroup id=\"10\" name=\"New\"/>\r\n").Replace("nextlayerid=\"4\"", "nextlayerid=\"11\""),
+            Edit(MapXml(L + M), "--add", "New", "--objects"));
+        Assert.Equal(["L", "G", "New"], Names(Edit(MapXml(L + Group), "--add", "New", "--objects")));
+    }
+
+    [Fact]
     public void AddAboveALayer()
     {
         var edited = Edit(Original, "--add", "New", "--above", "L");
@@ -61,6 +94,8 @@ public class LayerEditTests
         Assert.Equal("show L: already so, nothing changed", Cli.Run("layer", file, file, "--show", "L"));
         Assert.Equal("hide L: done", Cli.Run("layer", file, file, "--hide", "L"));
         Assert.Equal("hide L: already so, nothing changed", Cli.Run("layer", file, file, "--hide", "L"));
+        Cli.Run("layer", file, file, "--set", "L", "--opacity", "0.5", "--tint", "#ff0000");
+        Assert.Equal("set L: already so, nothing changed", Cli.Run("layer", file, file, "--set", "L", "--opacity", ".50", "--tint", "#FF0000", "--parallax", "1,1"));
     }
 
     static IEnumerable<string> Names(string map) => Regex.Matches(map, " name=\"(\\w+)\"").Select(m => m.Groups[1].Value);

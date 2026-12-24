@@ -2,45 +2,50 @@ namespace TmxCli.Commands;
 
 static class LayerCommand
 {
-    static readonly string[] Verbs = ["add", "rename", "move", "remove", "show", "hide"];
+    static readonly string[] Verbs = ["add", "rename", "move", "remove", "show", "hide", "lock", "unlock", "set"];
 
     public static string Run(string[] argv)
     {
-        var args = new Arguments("layer", argv, 2, string.Join(" ", Verbs) + " name above below");
+        var args = new Arguments("layer", argv, 2, string.Join(" ", Verbs) + " name above below opacity tint parallax", "objects");
         var map = new TmxMap(args.Positional[0]);
         var verb = args.OneOf(Verbs);
         var name = args.Get(verb)!;
         var placed = args.Has("above") || args.Has("below");
         if (placed && verb is not ("add" or "move")) throw new CliError($"--above and --below don't apply to --{verb}");
         if (args.Has("name") != (verb == "rename")) throw new CliError(verb == "rename" ? "--rename needs --name <new>" : $"--name doesn't apply to --{verb}");
+        if (args.Has("objects") && verb != "add") throw new CliError($"--objects doesn't apply to --{verb}");
+        var hasSettings = args.Has("opacity") || args.Has("tint") || args.Has("parallax");
+        if (hasSettings != (verb == "set")) throw new CliError(verb == "set" ? "--set needs --opacity, --tint or --parallax" : $"--opacity, --tint and --parallax don't apply to --{verb}");
 
         var editor = new MapEditor(map);
-        if (verb == "add") Add(editor, map, name, placed ? Target(args, map).At : null);
+        if (verb == "add") Add(editor, map, name, args.Has("objects"), placed ? Target(args, map, editor).At : null);
         else
         {
-            var layer = map.FindLayer(name);
-            var element = layer.Element;
-            var start = LineStart(map, element);
+            var element = map.FindAnyLayer(name);
             switch (verb)
             {
                 case "rename":
-                    editor.SetAttribute(element, "name", FreeName(map, args.Get("name")!), addAfter: "id");
+                    editor.SetAttribute(element, "name", FreeName(map, args.Get("name")!), MapEditor.LayerOrder);
                     break;
                 case "remove":
-                    editor.Replace(start, element.End, "");
+                    editor.Remove(element);
                     break;
                 case "move":
-                    var (target, at) = Target(args, map);
-                    if (target == layer) throw new CliError("a layer can't be moved relative to itself");
+                    var (target, at) = Target(args, map, editor);
+                    if (target == element) throw new CliError("a layer can't be moved relative to itself");
+                    var start = editor.LeadStart(element);
                     if (at == start || at == element.End) break;
                     editor.Replace(at, at, map.Source[start..element.End]);
-                    editor.Replace(start, element.End, "");
+                    editor.Remove(element);
                     break;
-                case "hide" when layer.Visible:
-                    editor.SetAttribute(element, "visible", "0", addAfter: "height");
+                case "show" or "hide":
+                    Switch(editor, element, "visible", isDefault: "1", verb == "show");
                     break;
-                case "show" when !layer.Visible:
-                    editor.RemoveAttribute(element, "visible");
+                case "lock" or "unlock":
+                    Switch(editor, element, "locked", isDefault: "0", verb == "lock");
+                    break;
+                case "set":
+                    Set(editor, element, args);
                     break;
             }
         }
@@ -48,44 +53,64 @@ static class LayerCommand
         return $"{verb} {Text.Quote(name)}: {(editor.HasEdits ? "done" : "already so, nothing changed")}";
     }
 
-    static void Add(MapEditor editor, TmxMap map, string name, int? at)
+    /// <summary>Sets a "1" or "0" attribute, which Tiled leaves out when it has its default.</summary>
+    static void Switch(MapEditor editor, XmlElement layer, string attribute, string isDefault, bool on)
+    {
+        var value = on ? "1" : "0";
+        editor.SetOrRemoveAttribute(layer, attribute, value == isDefault ? null : value, MapEditor.LayerOrder);
+    }
+
+    static void Set(MapEditor editor, XmlElement layer, Arguments args)
+    {
+        if (args.Get("opacity") is { } opacity)
+            SetNumber("opacity", Num.TryParse(opacity) is >= 0 and <= 1 and var o ? o : throw new CliError($"--opacity takes a number from 0 to 1: {opacity}"));
+        if (args.Get("tint") is { } tint)
+        {
+            if (tint != "none" && Tint.TryParse(tint) == null) throw new CliError($"--tint takes #rrggbb, #aarrggbb or none: {tint}");
+            editor.SetOrRemoveAttribute(layer, "tintcolor", tint == "none" ? null : tint.ToLowerInvariant(), MapEditor.LayerOrder);
+        }
+        if (args.Get("parallax") is { } parallax)
+        {
+            var (x, y) = Num.ParsePair(parallax);
+            SetNumber("parallaxx", x);
+            SetNumber("parallaxy", y);
+        }
+
+        // The default of all three is 1, and Tiled leaves defaults out.
+        void SetNumber(string name, double value) =>
+            editor.SetOrRemoveAttribute(layer, name, value == 1 ? null : Num.Format(value), MapEditor.LayerOrder);
+    }
+
+    static void Add(MapEditor editor, TmxMap map, string name, bool objects, int? at)
     {
         FreeName(map, name);
-        if (map.Layers.Length == 0) throw new CliError($"{map.File} has no tile layer to add to");
-        var insertAt = at ?? map.Layers[^1].Element.End;
-        // Ids in the repo's maps aren't always below nextlayerid, so check them too.
-        var id = map.Element.Children.Where(c => c.Name is "layer" or "objectgroup").Select(c => int.Parse(c["id"] ?? "0") + 1)
-            .Append(int.Parse(map.Element["nextlayerid"] ?? "1")).Max();
-        var newLine = map.Source.Contains("\r\n") ? "\r\n" : "\n";
-        editor.SetAttribute(map.Element, "nextlayerid", $"{id + 1}", addAfter: "infinite");
-        editor.Replace(insertAt, insertAt, string.Join(newLine,
-            "",
-            $" <layer id=\"{id}\" name=\"{XmlElement.EscapeAttribute(name)}\" width=\"{map.Width}\" height=\"{map.Height}\">",
-            "  <data encoding=\"base64\" compression=\"gzip\">",
-            "   " + MapEditor.Encode(new uint[map.Width * map.Height]),
-            "  </data>",
-            " </layer>"));
+        var siblings = objects ? map.AnyLayers : map.AnyLayers.Where(l => l.Name == "layer");
+        var insertAt = at ?? (siblings.LastOrDefault() ?? map.Element.Children.LastOrDefault()
+            ?? throw new CliError($"{map.File} is empty; add its first layer in Tiled")).End;
+        var id = editor.TakeId("nextlayerid", map.AnyLayers);
+        var lead = editor.ChildLead(map.Element);
+        var inner = editor.Deeper(lead);
+        var attributes = $"id=\"{id}\" name=\"{XmlElement.EscapeAttribute(name)}\"";
+        editor.Replace(insertAt, insertAt, objects
+            ? $"{lead}<objectgroup {attributes}{editor.SelfClose}"
+            : $"{lead}<layer {attributes} width=\"{map.Width}\" height=\"{map.Height}\">" +
+              $"{inner}<data encoding=\"base64\" compression=\"gzip\">" +
+              $"{editor.Deeper(inner)}{MapEditor.Encode(new uint[map.Width * map.Height])}" +
+              $"{inner}</data>" +
+              $"{lead}</layer>");
     }
 
     static string FreeName(TmxMap map, string name)
     {
         if (name == "") throw new CliError("a layer needs a name");
-        if (map.Layers.Any(l => l.Name == name)) throw new CliError($"{map.File} already has a layer named {Text.Quote(name)}");
+        if (map.AnyLayers.Any(l => l["name"] == name)) throw new CliError($"{map.File} already has a layer named {Text.Quote(name)}");
         return name;
     }
 
-    /// <summary>Where the whitespace before an element starts, so that moving or removing it takes its line along.</summary>
-    static int LineStart(TmxMap map, XmlElement element)
-    {
-        var i = element.Start;
-        while (char.IsWhiteSpace(map.Source[i - 1])) i--;
-        return i;
-    }
-
-    static (Layer Layer, int At) Target(Arguments args, TmxMap map)
+    static (XmlElement Layer, int At) Target(Arguments args, TmxMap map, MapEditor editor)
     {
         var side = args.OneOf("above", "below");
-        var layer = map.FindLayer(args.Get(side)!);
-        return (layer, side == "above" ? layer.Element.End : LineStart(map, layer.Element));
+        var layer = map.FindAnyLayer(args.Get(side)!);
+        return (layer, side == "above" ? layer.End : editor.LeadStart(layer));
     }
 }

@@ -13,6 +13,11 @@ static class Cli
         ["set"] = SetCommand.Run,
         ["copy"] = CopyCommand.Run,
         ["layer"] = LayerCommand.Run,
+        ["resize"] = ResizeCommand.Run,
+        ["objects"] = ObjectsCommand.Run,
+        ["object"] = ObjectCommand.Run,
+        ["tileset"] = TilesetCommand.Run,
+        ["tile"] = TileCommand.Run,
         ["diff"] = DiffCommand.Run,
     };
 

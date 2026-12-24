@@ -18,6 +18,15 @@ class TmxMap
     /// <summary>In file order, so the first is drawn first.</summary>
     public Layer[] Layers { get; }
 
+    /// <summary>Tile layers and object groups in file order.</summary>
+    public IEnumerable<XmlElement> AnyLayers => Element.Children.Where(c => c.Name is "layer" or "objectgroup");
+    public IEnumerable<XmlElement> Groups => Element.All("objectgroup");
+
+    /// <summary>In file order.</summary>
+    public MapObject[] Objects { get; }
+    /// <summary>The attribute that holds an object's type in this map.</summary>
+    public string TypeAttribute => TypeAttributeOf(Element, Objects.Select(o => o.Element));
+
     public CellBox Whole => new(0, 0, Width, Height);
 
     /// <summary>The file as Latin-1; see <see cref="XmlElement"/>.</summary>
@@ -40,6 +49,25 @@ class TmxMap
         if (Tilesets.GroupBy(t => t.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new CliError($"{file}: two tilesets are named {Text.Quote(twice.Key)}");
         Layers = [.. Element.All("layer").Select(ReadLayer)];
+        Objects = [.. Groups.SelectMany(g => g.All("object").Select(o => new MapObject(g, o)))];
+    }
+
+    /// <summary>Tiled 1.9 wrote "class" for an object's or tile's type; every other version writes "type".</summary>
+    public static string TypeAttributeOf(XmlElement root, IEnumerable<XmlElement> elements)
+    {
+        foreach (var e in elements)
+        {
+            if (e["type"] != null) return "type";
+            if (e["class"] != null) return "class";
+        }
+        return root["version"] == "1.9" ? "class" : "type";
+    }
+
+    public MapObject FindObject(string id)
+    {
+        var hits = Objects.Where(o => $"{o.Id}" == id).ToArray();
+        if (hits.Length == 1) return hits[0];
+        throw new CliError(hits.Length == 0 ? $"{File}: no object has id {id}; \"tmxcli objects\" lists them" : $"{File}: {hits.Length} objects have id {id}; fix that in Tiled first");
     }
 
     Layer ReadLayer(XmlElement element)
@@ -63,13 +91,27 @@ class TmxMap
         return new(name, element, MemoryMarshal.Cast<byte, uint>(raw.ToArray()).ToArray());
     }
 
+    /// <summary>A tile layer.</summary>
     public Layer FindLayer(string name)
     {
-        var hits = Layers.Where(l => l.Name == name).ToArray();
+        var element = Find("layer", Layers.Select(l => l.Element), name);
+        return Layers.First(l => l.Element == element);
+    }
+
+    public XmlElement FindGroup(string name) => Find("object group", Groups, name);
+
+    /// <summary>A tile layer or an object group.</summary>
+    public XmlElement FindAnyLayer(string name) => Find("layer", AnyLayers, name);
+
+    XmlElement Find(string kind, IEnumerable<XmlElement> elements, string name)
+    {
+        var all = elements.ToArray();
+        var hits = all.Where(e => (e["name"] ?? "") == name).ToArray();
         if (hits.Length == 1) return hits[0];
-        if (hits.Length == 0) throw new CliError($"{File}: no layer named {Text.Quote(name)}. Layers: {string.Join(", ", Layers.Select(l => Text.Quote(l.Name)))}");
-        throw new CliError($"{File}: {hits.Length} layers are named {Text.Quote(name)}; rename one in Tiled first:\n" +
-            string.Join("\n", hits.Select(l => $"  layer {Array.IndexOf(Layers, l) + 1} of {Layers.Length} in file order, id {l.Element["id"]}")));
+        var label = $"{char.ToUpperInvariant(kind[0])}{kind[1..]}s";
+        if (hits.Length == 0) throw new CliError($"{File}: no {kind} named {Text.Quote(name)}. {label}: {string.Join(", ", all.Select(e => Text.Quote(e["name"] ?? "")))}");
+        throw new CliError($"{File}: {hits.Length} {kind}s are named {Text.Quote(name)}; rename one in Tiled first:\n" +
+            string.Join("\n", hits.Select(e => $"  {(e.Name == "layer" ? "layer" : "object group")} {Array.IndexOf(all, e) + 1} of {all.Length} in file order, id {e["id"]}")));
     }
 
     public (Tileset Tileset, uint Id) TileOf(uint gid)

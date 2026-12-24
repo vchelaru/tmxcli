@@ -6,7 +6,7 @@
 dotnet test tests
 ```
 
-The tests edit copies of the game's maps in a temp folder, never the maps themselves.
+The tests edit copies of the game's maps and tilesets in a temp folder, never the originals.
 
 To make `tmxcli.exe`, one file that runs without .NET installed (Native AOT):
 
