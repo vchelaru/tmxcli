@@ -4,7 +4,7 @@ static class RenderCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("render", argv, 2, "box layer glue scale layers view", "hidden ids");
+        var args = new Arguments("render", argv, 2, "box layer glue scale layers view", "hidden ids collision");
         var map = new TmxMap(args.Positional[0]);
         var path = args.Positional[1];
         if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png path: {path}");
@@ -17,21 +17,31 @@ static class RenderCommand
 
         if (args.Has("ids"))
         {
-            if (new[] { "hidden", "glue", "scale", "layers", "view" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
+            if (new[] { "hidden", "glue", "scale", "layers", "view", "collision" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
             return IdPanels.Draw(map, box, chosen ?? map.Layers, path);
         }
         var items = args.Get("glue") is { } screen ? GlueItem.Read(screen) : null;
 
         var canvas = new Canvas(map, box);
-        var layers = LayerView.Apply(map, chosen ?? [.. map.Layers.Where(l => l.Visible || hidden)], args.Get("layers") ?? "");
+        var overlay = args.Has("collision") ? new CollisionOverlay(map, box, scale) : null;
+        // As in the game, every layer's collision counts, whether its art shows or not.
+        var start = new LayerView(chosen ?? [.. map.Layers.Where(l => l.Visible || hidden)], [.. (chosen ?? map.Layers).Select(l => new CollisionLayer(l, false))])
+            .Change(map, args.Get("layers") ?? "");
         var legend = Array.Empty<string>();
         var size = args.GetAll("view") is { } views ? DrawViews(views) : DrawOne();
+        if (overlay != null) size += $"\n{overlay.Describe()}";
         return items == null ? size : string.Join("\n", [size, legend.Length == 0 ? "no placed items" : "items (number name type cell)", .. legend]);
 
         string DrawOne()
         {
-            Canvas.WritePng(path, Picture(layers), canvas.Width * scale, canvas.Height * scale);
-            return $"{canvas.Width * scale}x{canvas.Height * scale}";
+            return Save(Picture(start), canvas.Width * scale, canvas.Height * scale);
+        }
+
+        string Save(byte[] pixels, int width, int height)
+        {
+            if (overlay != null) (pixels, width, height) = overlay.AddKey(pixels, width, height);
+            Canvas.WritePng(path, pixels, width, height);
+            return $"{width}x{height}";
         }
 
         // Each view starts from the layers that --layers left, and has its title above it.
@@ -40,7 +50,7 @@ static class RenderCommand
             const int gap = 24;
             var textScale = scale + 2;
             var titleHeight = (PixelFont.Height + 3) * textScale;
-            var parts = views.Select(v => v.Split('=', 2)).Select(v => (Title: v[0].Trim(), Layers: LayerView.Apply(map, layers, v.ElementAtOrDefault(1) ?? ""))).ToArray();
+            var parts = views.Select(v => v.Split('=', 2)).Select(v => (Title: v[0].Trim(), View: start.Change(map, v.ElementAtOrDefault(1) ?? ""))).ToArray();
             if (parts.Any(p => p.Title == "")) throw new CliError("--view needs a title: --view \"<title>=<changes>\"");
             var (width, height) = (canvas.Width * scale, canvas.Height * scale);
             var cellWidth = Math.Max(width, parts.Max(p => PixelFont.Width(p.Title)) * textScale);
@@ -50,20 +60,33 @@ static class RenderCommand
             {
                 var (left, top) = (gap + i % columns * (cellWidth + gap), gap + i / columns * (titleHeight + height + gap));
                 sheet.Write(parts[i].Title, left, top, textScale, Sheet.White, Sheet.Background);
-                var picture = Picture(parts[i].Layers);
+                var picture = Picture(parts[i].View);
                 for (var y = 0; y < height; y++)
                     for (var x = 0; x < width; x++) sheet.Blend(left + x, top + titleHeight + y, picture.AsSpan((y * width + x) * 4, 4));
             }
-            Canvas.WritePng(path, sheet.Pixels, sheetWidth, sheetHeight);
-            return $"{sheetWidth}x{sheetHeight}, {columns} views per row:\n" + string.Join("\n", parts.Select(p => $"  {p.Title}"));
+            return $"{Save(sheet.Pixels, sheetWidth, sheetHeight)}, {columns} views per row:\n" + string.Join("\n", parts.Select(p => $"  {p.Title}"));
         }
 
-        byte[] Picture(Layer[] shown)
+        byte[] Picture(LayerView view)
         {
             Array.Clear(canvas.Pixels);
-            foreach (var layer in shown) canvas.Draw(layer);
-            if (items != null) legend = [.. items.Select((item, i) => Mark(map, canvas, item, i + 1))];
-            return canvas.Enlarge(scale);
+            foreach (var layer in view.Shown) canvas.Draw(layer);
+            var art = canvas.Enlarge(scale);
+            overlay?.Draw(art, view.Collision);
+            if (items == null) return art;
+            // Markers go on top of the collision.
+            if (overlay != null)
+            {
+                // At scale 1 the art is the canvas itself.
+                art = [.. art];
+                Array.Clear(canvas.Pixels);
+            }
+            legend = [.. items.Select((item, i) => Mark(map, canvas, item, i + 1))];
+            var marked = canvas.Enlarge(scale);
+            if (overlay == null) return marked;
+            for (var i = 0; i < art.Length; i += 4)
+                if (marked[i + 3] != 0) marked.AsSpan(i, 4).CopyTo(art.AsSpan(i));
+            return art;
         }
     }
 

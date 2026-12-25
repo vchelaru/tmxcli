@@ -41,17 +41,20 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
 
         var types = new Dictionary<uint, string>();
         var firstFrames = new Dictionary<uint, uint>();
+        var objects = new Dictionary<uint, MapObject[]>();
         foreach (var tile in tileset.All("tile"))
         {
             var id = uint.Parse(tile["id"]!);
             var type = tile["type"] ?? tile["class"];
             if (!string.IsNullOrEmpty(type)) types[id] = type;
             if (tile.First("animation")?.First("frame") is { } frame) firstFrames[id] = uint.Parse(frame["tileid"]!);
+            if (tile.First("objectgroup") is { } group && group.All("object").Select(o => new MapObject(group, o)).ToArray() is { Length: > 0 } shapes) objects[id] = shapes;
         }
-        return new(uint.Parse(tileset["tilecount"]!), uint.Parse(tileset["columns"]!), Resolve(file, image["source"]!), types, firstFrames);
+        return new(uint.Parse(tileset["tilecount"]!), uint.Parse(tileset["columns"]!), Resolve(file, image["source"]!), types, firstFrames, objects);
     }
 }
 
 /// <param name="Types">Collision or other type by tile id, for tiles that have one.</param>
 /// <param name="FirstFrames">The tile an animated tile shows first, by tile id.</param>
-record TilesetDetails(uint Count, uint Columns, string Image, Dictionary<uint, string> Types, Dictionary<uint, uint> FirstFrames);
+/// <param name="Objects">The collision shapes by tile id, for tiles that have some.</param>
+record TilesetDetails(uint Count, uint Columns, string Image, Dictionary<uint, string> Types, Dictionary<uint, uint> FirstFrames, Dictionary<uint, MapObject[]> Objects);

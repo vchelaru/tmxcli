@@ -66,7 +66,7 @@ public class LayerViewTests
     }
 
     [Theory]
-    [InlineData("no layer matches Boot_*. Layers: Base", "--layers", "-Boot_*"), InlineData("no layer matches Boots_A*A", "--layers", "-Boots_A*A"), InlineData("no layer matches Boots*x*_B", "--layers", "-Boots*x*_B"), InlineData("no layer matches X", "--view", "a=+X"), InlineData("expected +<layer> or -<layer>, got Base", "--layers", "Base")]
+    [InlineData("no layer matches Boot_*. Layers: Base", "--layers", "-Boot_*"), InlineData("no layer matches Boots_A*A", "--layers", "-Boots_A*A"), InlineData("no layer matches Boots*x*_B", "--layers", "-Boots*x*_B"), InlineData("no layer matches X", "--view", "a=+X"), InlineData("expected +<layer>, -<layer> or =<layer>, got Base", "--layers", "Base")]
     [InlineData("needs a title", "--view", "=-Base"), InlineData("can't be combined", "--layer", "Base", "--view", "a"), InlineData("doesn't apply to --ids", "--ids", "--view", "a")]
     public void Refuses(string message, params string[] options) => Assert.Contains(message, Refusal(options));
 }

@@ -59,7 +59,7 @@ static class Help
             "tmxcli find Level6Map.tmx --type HomeBase"),
         new("render",
             "Render the map, a box or chosen layers to a PNG",
-            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]\n                      [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
+            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]\n                      [--collision] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
             $$"""
             Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel unless --scale is given.
             --layer <name>   Draw only this layer, even if it is hidden. Repeat for more.
@@ -68,10 +68,16 @@ static class Help
                              "ON SolidCollision" means GameplayLayer is solid at the item's position. Only this file is read, so
                              items placed in the screen it inherits from are missing.
             --scale <n>      Enlarge the picture, markers included, 1 to 8 times with hard pixel edges.
+            --collision      Draw the collision shapes over the art, in a color per type, with a key below the picture. They come from the
+                             shapes on the .tsx's tiles, as in the game, and from every layer, hidden ones too. A type that has no shapes
+                             at all fills its cells. A tile whose type has shapes on other tiles but none on it has no collision.
             --layers "<changes>"
                              Show or hide layers by name: +<name> shows, -<name> hides, and * stands for any text. Applied in
                              order to the layers the map shows (all with --hidden), so "-Boots_* +Boots_ClosedInWeapons" shows just
                              that one of the Boots layers. Put a name with spaces in single quotes: "-'Tile Layer02'".
+                             With --collision, -<name> also drops a layer's collision, +<name> brings it back, and =<name> makes a
+                             layer replace the collision in the cells it covers, without drawing its art. Its tiles that have no
+                             collision clear their cells. Write several = in the order they apply.
             --view "<title>=<changes>"
                              Repeat to put several views in one picture, each under its title. Each starts from what --layers left.
             --ids            Show which tile is where: one enlarged panel per tile layer, hidden ones included, with each cell's tile id at

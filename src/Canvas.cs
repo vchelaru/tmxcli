@@ -106,15 +106,17 @@ class Canvas(TmxMap map, CellBox box)
             }
     }
 
-    void Blend(byte[] source, int s, int d, double opacity, Tint tint)
+    void Blend(byte[] source, int s, int d, double opacity, Tint tint) =>
+        Over(Pixels, d, [source[s] * tint.R / 255.0, source[s + 1] * tint.G / 255.0, source[s + 2] * tint.B / 255.0], source[s + 3] / 255.0 * opacity * tint.A / 255.0);
+
+    /// <summary>Draws a color over the RGBA pixel at an index.</summary>
+    public static void Over(byte[] pixels, int at, ReadOnlySpan<double> color, double alpha)
     {
-        var sourceAlpha = source[s + 3] / 255.0 * opacity * tint.A / 255.0;
-        if (sourceAlpha == 0) return;
-        var underAlpha = Pixels[d + 3] / 255.0 * (1 - sourceAlpha);
-        var alpha = sourceAlpha + underAlpha;
-        for (var c = 0; c < 3; c++)
-            Pixels[d + c] = Round((source[s + c] * (c == 0 ? tint.R : c == 1 ? tint.G : tint.B) / 255.0 * sourceAlpha + Pixels[d + c] * underAlpha) / alpha);
-        Pixels[d + 3] = Round(alpha * 255);
+        if (alpha == 0) return;
+        var underAlpha = pixels[at + 3] / 255.0 * (1 - alpha);
+        var total = alpha + underAlpha;
+        for (var c = 0; c < 3; c++) pixels[at + c] = Round((color[c] * alpha + pixels[at + c] * underAlpha) / total);
+        pixels[at + 3] = Round(total * 255);
     }
 
     static byte Round(double value) => (byte)Math.Floor(value + 0.5);
