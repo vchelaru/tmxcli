@@ -35,7 +35,7 @@ static class Help
             $$"""
             Layers and object groups are listed in file order: the first is drawn first, so later ones cover it.
             Each layer shows its count of painted cells, and "hidden", "locked", opacity, tint and parallax when set. "tmxcli objects" lists the
-            objects themselves.
+            objects themselves. Object names used twice are listed at the end, since they crash the game when it loads the map.
             """,
             "tmxcli info Level6Map.tmx"),
         new("tiles",
@@ -165,6 +165,8 @@ static class Help
             --points "x,y x,y ..."        Relative to --at.
             --name <text>, --type <text>  "" clears it.
             {{Property}}
+            A name that another object in the map has is refused, in any object group: the game would crash when it loads the map.
+            Objects without a name are fine.
             Add, remove and change object groups with "tmxcli layer".
             {{Output}}
             """,

@@ -10,9 +10,19 @@ record EditCommand(string Name, string WithValue, string Switches, Func<TmxMap, 
     {
         var args = new Arguments(Name, argv, 2, WithValue, Switches);
         var map = new TmxMap(args.Positional[0]);
+        new MapEditor(map).CheckOutput(args.Positional[1]);
+        var (edited, output) = Apply(map, args, args.Positional[1]);
+        new MapEditor(edited).Save(args.Positional[1]);
+        return output;
+    }
+
+    /// <returns>The map as it will be in the output file, and what to print. Nothing is saved.</returns>
+    public (TmxMap Edited, string Output) Apply(TmxMap map, Arguments args, string outputFile)
+    {
         var editor = new MapEditor(map);
         var output = Edit(map, args, editor);
-        editor.Save(args.Positional[1]);
-        return output;
+        var edited = new TmxMap(outputFile, editor.Apply());
+        ObjectNames.Check(map, edited);
+        return (edited, output);
     }
 }

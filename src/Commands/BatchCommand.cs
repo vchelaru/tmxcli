@@ -25,10 +25,8 @@ static class BatchCommand
                 var words = Split(line);
                 var command = Edits.FirstOrDefault(c => c.Name == words[0])
                     ?? throw new CliError($"a batch runs only {string.Join(", ", Edits.Select(c => c.Name))}, not {Text.Quote(words[0])}");
-                var editor = new MapEditor(map);
-                var result = command.Edit(map, new Arguments(command.Name, words[1..], 0, command.WithValue, command.Switches), editor);
-                // What the next command would read if this one had run on its own and saved.
-                map = new TmxMap(output, editor.Apply());
+                // The next command gets what it would read if this one had run on its own and saved.
+                (map, var result) = command.Apply(map, new Arguments(command.Name, words[1..], 0, command.WithValue, command.Switches), output);
                 results.Add($"line {i + 1}: {result.Replace("\n", "\n  ")}");
             }
             catch (Exception e) when (e is CliError or IOException or UnauthorizedAccessException)

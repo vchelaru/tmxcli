@@ -24,6 +24,8 @@ static class InfoCommand
             else continue;
             AddProperties(element, "    ");
         }
+        var duplicates = ObjectNames.Duplicates(map).Select(d => $"  {ObjectNames.Describe(d)}").ToArray();
+        if (duplicates.Length > 0) output.AddRange(["duplicate object names; the game crashes when it loads this map", .. duplicates]);
         return string.Join("\n", output);
 
         static string Settings(XmlElement layer)
