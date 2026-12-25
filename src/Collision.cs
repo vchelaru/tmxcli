@@ -52,6 +52,9 @@ class Collision(TmxMap map)
         return cells;
     }
 
+    /// <summary>A tile's own shapes.</summary>
+    public CollisionShape[] Of(uint gid) => ShapesOf(gid, map.TileOf(gid).Tileset, "");
+
     CollisionShape[] ShapesOf(uint gid, Tileset layerTileset, string layerName)
     {
         var (tileset, id) = map.TileOf(gid);
@@ -75,4 +78,32 @@ class Collision(TmxMap map)
     }
 
     static (double X, double Y)[] Rectangle(double x, double y, double width, double height) => [(x, y), (x + width, y), (x + width, y + height), (x, y + height)];
+}
+
+/// <summary>The part of a cell that each collision type covers, so that different shapes over the same area count as the same.</summary>
+class CollisionArea
+{
+    /// <summary>Points tried along each pixel of the cell.</summary>
+    const int Detail = 2;
+
+    readonly SortedDictionary<string, bool[]> covered = new(StringComparer.Ordinal);
+
+    public static CollisionArea Of(TmxMap map, IEnumerable<CollisionShape> shapes)
+    {
+        var area = new CollisionArea();
+        var (width, height) = (map.TileWidth * Detail, map.TileHeight * Detail);
+        foreach (var shape in shapes)
+        {
+            if (!area.covered.TryGetValue(shape.Type, out var points)) area.covered[shape.Type] = points = new bool[width * height];
+            for (var i = 0; i < points.Length; i++) points[i] |= shape.Contains((i % width + 0.5) / Detail, (i / width + 0.5) / Detail);
+        }
+        return area;
+    }
+
+    public bool IsEmpty => covered.Count == 0;
+
+    public bool IsSameAs(CollisionArea other) => covered.Keys.SequenceEqual(other.covered.Keys) && covered.All(p => p.Value.AsSpan().SequenceEqual(other.covered[p.Key]));
+
+    /// <summary>"SolidCollision 75%", or "none". To the nearest 5%, since points on a slope's edge fall to either side.</summary>
+    public override string ToString() => IsEmpty ? "none" : string.Join(" + ", covered.Select(p => $"{p.Key} {Math.Max(5, Math.Round(20.0 * p.Value.Count(c => c) / p.Value.Length) * 5)}%"));
 }

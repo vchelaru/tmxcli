@@ -47,6 +47,14 @@ class Canvas(TmxMap map, CellBox box)
                 if (layer.Gids[y * map.Width + x] is not 0 and var gid) DrawTile(gid, (x - box.Left) * map.TileWidth, (y - box.Top) * map.TileHeight, opacity, tint);
     }
 
+    /// <summary>The art of one tile, flips applied, drawn in the top left corner.</summary>
+    public byte[] ArtOf(uint gid)
+    {
+        Array.Clear(Pixels);
+        DrawTile(gid, 0, 0, 1, Tint.None);
+        return [.. Pixels];
+    }
+
     // Digits 0 to 9, 3 wide and 5 high, a row per group of bits from the top.
     static readonly int[] Digits = [0b111_101_101_101_111, 0b010_110_010_010_111, 0b111_001_111_100_111, 0b111_001_111_001_111, 0b101_101_111_001_001,
         0b111_100_111_001_111, 0b111_100_111_101_111, 0b111_001_001_001_001, 0b111_101_111_101_111, 0b111_101_111_001_111];

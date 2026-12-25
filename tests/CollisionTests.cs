@@ -27,12 +27,11 @@ public class CollisionTests
         return ReadPng(png);
     }
 
-    /// <summary>"#" for red, "p" for another color and "." for nothing, at a place in map pixels.</summary>
+    /// <summary>"#" for red, "p" for white and "." for nothing or just art, which is nearly black, at a place in map pixels.</summary>
     static char At(ImageResult image, int scale, double x, double y)
     {
         var p = image.Data.AsSpan(((int)(y * scale) * image.Width + (int)(x * scale)) * 4, 4);
-        // With a key the picture is opaque, and its background is 40,40,48.
-        return p[3] == 0 || (p[0], p[1], p[2]) == (40, 40, 48) ? '.' : p[1] < 50 ? '#' : 'p';
+        return p[0] < 90 ? '.' : p[1] < 50 ? '#' : 'p';
     }
 
     static string Cells(ImageResult image) => string.Concat(Enumerable.Range(0, 6).Select(i => At(image, 1, i % 3 * 2 + 0.5, i / 3 * 2 + 1.5)));

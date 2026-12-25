@@ -216,13 +216,22 @@ static class Help
             """,
             "tmxcli tile StandardTileset.tsx StandardTileset.tsx --id 42 --id 43 --type SolidCollision"),
         new("diff",
-            "List the cells that differ between two maps, per layer",
-            "tmxcli diff <a.tmx> <b.tmx>",
+            "List the cells that differ between two maps or two areas, per layer",
+            "tmxcli diff <a.tmx> <b.tmx> [--box x,y,w,h [--to x,y] [--mirror h|v]] [--collision [--layers <changes>]]",
             $$"""
             Layers are matched by name and tiles by tileset name and id, so a different tileset order doesn't count as a change.
             Prints a count and bounds per layer, each change as "old -> new" with its cells, and the layers only one map has.
-            Only cells are compared, not layer order, visibility or objects. The maps must be the same size. Reads no tileset files,
-            so a map extracted with "git show" to any folder works.
+            Only cells are compared, not layer order, visibility or objects. Without --box the maps must be the same size. Reads no
+            tileset files unless --mirror or --collision is given, so a map extracted with "git show" to any folder works.
+            --box x,y,w,h     Compare only this area of <a.tmx>.
+            --to x,y          The top-left cell of the area of <b.tmx> to compare it with. Defaults to the same place. Give the same map
+                              twice to compare two of its areas. Cells are listed where they are in <b.tmx>.
+            --mirror h|v      Mirror <a.tmx>'s area first, as "tmxcli copy" does: "old" is what a mirrored copy would put there. A tile
+                              whose flips differ but that looks the same, or has the same collision, is not listed.
+            --collision       Compare the collision of all layers together instead of tiles, so it may be on different layers. Shows about
+                              how much of the cell each type covers.
+            --layers "<changes>"
+                              Which layers' collision counts, with -, + and = as in "tmxcli render".
             {{Coords}}
             """,
             "tmxcli diff old.tmx Level6Map.tmx"),
