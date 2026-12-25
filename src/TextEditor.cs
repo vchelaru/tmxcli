@@ -102,12 +102,21 @@ class TextEditor(string source, XmlElement root)
 
     /// <param name="original">The file that was read.</param>
     /// <param name="relativePaths">Paths in the file. Those that resolve now have to resolve from the output's folder too.</param>
-    protected void Save(string path, string original, string extension, string pathKind, IEnumerable<string> relativePaths)
+    protected static void CheckOutput(string path, string original, string extension, string pathKind, IEnumerable<string> relativePaths)
     {
         if (!path.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a {extension} path: {path}");
         foreach (var relative in relativePaths)
             if (Resolves(relative, original) && !Resolves(relative, path))
                 throw new CliError($"can't write {path}: its {pathKind} path {relative} would not resolve from that folder. Write next to the original");
+
+        static bool Resolves(string relative, string file) => File.Exists(Path.GetFullPath(relative, Path.GetDirectoryName(Path.GetFullPath(file))!));
+    }
+
+    protected void Write(string path) => File.WriteAllBytes(path, Encoding.Latin1.GetBytes(Apply()));
+
+    /// <summary>The file's text with the edits made.</summary>
+    public string Apply()
+    {
         var text = new StringBuilder();
         var at = 0;
         foreach (var edit in edits.OrderBy(e => e.Start).ThenBy(e => e.End))
@@ -115,9 +124,6 @@ class TextEditor(string source, XmlElement root)
             text.Append(source, at, edit.Start - at).Append(edit.Text);
             at = edit.End;
         }
-        text.Append(source, at, source.Length - at);
-        File.WriteAllBytes(path, Encoding.Latin1.GetBytes(text.ToString()));
-
-        static bool Resolves(string relative, string file) => File.Exists(Path.GetFullPath(relative, Path.GetDirectoryName(Path.GetFullPath(file))!));
+        return text.Append(source, at, source.Length - at).ToString();
     }
 }

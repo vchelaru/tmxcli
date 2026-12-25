@@ -8,11 +8,12 @@ static class RenderCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("render", argv, 2, "box layer glue", "hidden");
+        var args = new Arguments("render", argv, 2, "box layer glue scale", "hidden");
         var map = new TmxMap(args.Positional[0]);
         var path = args.Positional[1];
         if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png path: {path}");
         var box = args.Get("box") is { } b ? CellBox.Parse(map, b) : map.Whole;
+        var scale = args.Get("scale") is not { } s ? 1 : int.TryParse(s, out var n) && n is >= 1 and <= 8 ? n : throw new CliError($"--scale takes a whole number from 1 to 8: {s}");
         var hidden = args.Has("hidden");
         if (args.Has("layer") && hidden) throw new CliError("--layer already draws hidden layers; drop --hidden");
         var chosen = args.GetAll("layer")?.Select(map.FindLayer).ToArray();
@@ -23,8 +24,8 @@ static class RenderCommand
         foreach (var layer in map.Layers.Where(l => chosen?.Contains(l) ?? (l.Visible || hidden))) canvas.Draw(layer);
         var legend = items?.Select((item, i) => Mark(map, canvas, item, i + 1)).ToArray();
         using (var file = File.Create(path))
-            new ImageWriter().WritePng(canvas.Pixels, canvas.Width, canvas.Height, StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha, file);
-        var size = $"{canvas.Width}x{canvas.Height}";
+            new ImageWriter().WritePng(canvas.Enlarge(scale), canvas.Width * scale, canvas.Height * scale, StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha, file);
+        var size = $"{canvas.Width * scale}x{canvas.Height * scale}";
         return legend == null ? size : string.Join("\n", [size, legend.Length == 0 ? "no placed items" : "items (number name type cell)", .. legend]);
     }
 
@@ -49,6 +50,21 @@ static class RenderCommand
         public int Height { get; } = box.Height * map.TileHeight;
         /// <summary>RGBA, not premultiplied.</summary>
         public byte[] Pixels { get; } = new byte[box.Width * map.TileWidth * box.Height * map.TileHeight * 4];
+
+        /// <summary>The pixels with each one repeated to a block of scale x scale.</summary>
+        public byte[] Enlarge(int scale)
+        {
+            if (scale == 1) return Pixels;
+            var rowLength = Width * scale * 4;
+            var result = new byte[rowLength * Height * scale];
+            for (var y = 0; y < Height; y++)
+            {
+                var row = result.AsSpan(y * scale * rowLength, rowLength);
+                for (var x = 0; x < Width * scale; x++) Pixels.AsSpan((y * Width + x / scale) * 4, 4).CopyTo(row[(x * 4)..]);
+                for (var i = 1; i < scale; i++) row.CopyTo(result.AsSpan((y * scale + i) * rowLength));
+            }
+            return result;
+        }
 
         public void Draw(Layer layer)
         {

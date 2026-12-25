@@ -47,5 +47,11 @@ class MapEditor(TmxMap map) : TextEditor(map.Source, map.Element)
         return Convert.ToBase64String(output.ToArray());
     }
 
-    public void Save(string path) => Save(path, map.File, ".tmx", "tileset", map.Tilesets.Select(t => t.RelativePath).OfType<string>());
+    public void CheckOutput(string path) => CheckOutput(path, map.File, ".tmx", "tileset", map.Tilesets.Select(t => t.RelativePath).OfType<string>());
+
+    public void Save(string path)
+    {
+        CheckOutput(path);
+        Write(path);
+    }
 }

@@ -4,10 +4,10 @@ static class ResizeCommand
 {
     static readonly string[] Anchors = ["top-left", "top", "top-right", "left", "center", "right", "bottom-left", "bottom", "bottom-right"];
 
-    public static string Run(string[] argv)
+    public static readonly EditCommand Command = new("resize", "size anchor offset", "crop", Edit);
+
+    static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
-        var args = new Arguments("resize", argv, 2, "size anchor offset", "crop");
-        var map = new TmxMap(args.Positional[0]);
         var (width, height) = CellBox.ParsePair(args.Require("size"));
         if (width < 1 || height < 1) throw new CliError("--size needs a width and height of at least 1");
         if (args.Has("anchor") && args.Has("offset")) throw new CliError("give --anchor or --offset, not both");
@@ -23,7 +23,6 @@ static class ResizeCommand
                 cutCells.Select(l => $"  {Text.Quote(l.Name)} {l.Cells.Count} cells, bounds {CellList.Bounds(map.Width, l.Cells)}")
                 .Concat(cutObjects.Select(o => $"  {Text.Quote(o.Group["name"] ?? "")} object {o.Describe()}"))));
 
-        var editor = new MapEditor(map);
         if ((width, height, offsetX, offsetY) != (map.Width, map.Height, 0, 0))
         {
             SetSize(map.Element, MapEditor.MapOrder);
@@ -43,7 +42,6 @@ static class ResizeCommand
                 if (offsetY != 0) editor.SetAttribute(o.Element, "y", Moved(o.Y, offsetY * map.TileHeight), MapEditor.ObjectOrder);
             }
         }
-        editor.Save(args.Positional[1]);
         var cut = cutCells.Length + cutObjects.Length == 0 ? "" : $", cut off {cutCells.Sum(l => l.Cells.Count)} cells and {cutObjects.Length} objects";
         return $"{map.Width}x{map.Height} -> {width}x{height}, content moved by {offsetX},{offsetY}{cut}";
 

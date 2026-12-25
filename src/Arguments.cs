@@ -11,7 +11,10 @@ class Arguments
     /// <param name="switches">Options that don't, separated by spaces.</param>
     public Arguments(string command, string[] args, int positionals, string withValue = "", string switches = "")
     {
-        var usage = $"\nUsage: {Help.Find(command)!.Usage}\nRun \"tmxcli {command} --help\" for details.";
+        var syntax = Help.Find(command)!.Usage;
+        // A batch line leaves the paths out.
+        if (positionals == 0) syntax = syntax.Replace("tmxcli ", "").Replace(" <in.tmx> <out.tmx>", "");
+        var usage = $"\nUsage: {syntax}\nRun \"tmxcli {command} --help\" for details.";
         for (var i = 0; i < args.Length; i++)
         {
             if (!args[i].StartsWith("--", StringComparison.Ordinal)) { Positional.Add(args[i]); continue; }

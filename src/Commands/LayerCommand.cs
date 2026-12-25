@@ -4,10 +4,10 @@ static class LayerCommand
 {
     static readonly string[] Verbs = ["add", "rename", "move", "remove", "show", "hide", "lock", "unlock", "set"];
 
-    public static string Run(string[] argv)
+    public static readonly EditCommand Command = new("layer", string.Join(" ", Verbs) + " name above below opacity tint parallax", "objects", Edit);
+
+    static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
-        var args = new Arguments("layer", argv, 2, string.Join(" ", Verbs) + " name above below opacity tint parallax", "objects");
-        var map = new TmxMap(args.Positional[0]);
         var verb = args.OneOf(Verbs);
         var name = args.Get(verb)!;
         var placed = args.Has("above") || args.Has("below");
@@ -17,7 +17,6 @@ static class LayerCommand
         var hasSettings = args.Has("opacity") || args.Has("tint") || args.Has("parallax");
         if (hasSettings != (verb == "set")) throw new CliError(verb == "set" ? "--set needs --opacity, --tint or --parallax" : $"--opacity, --tint and --parallax don't apply to --{verb}");
 
-        var editor = new MapEditor(map);
         if (verb == "add") Add(editor, map, name, args.Has("objects"), placed ? Target(args, map, editor).At : null);
         else
         {
@@ -49,7 +48,6 @@ static class LayerCommand
                     break;
             }
         }
-        editor.Save(args.Positional[1]);
         return $"{verb} {Text.Quote(name)}: {(editor.HasEdits ? "done" : "already so, nothing changed")}";
     }
 

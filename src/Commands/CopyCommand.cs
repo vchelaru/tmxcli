@@ -2,14 +2,15 @@ namespace TmxCli.Commands;
 
 static class CopyCommand
 {
-    public static string Run(string[] argv)
+    public static readonly EditCommand Command = new("copy", "layer box to to-layer from mirror", "all-layers", Edit);
+
+    static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
-        var args = new Arguments("copy", argv, 2, "layer box to to-layer from mirror");
-        var map = new TmxMap(args.Positional[0]);
-        var source = args.Get("from") is { } from ? new TmxMap(from) : map;
-        var sourceLayer = source.FindLayer(args.Require("layer"));
+        // In a batch, the map as the lines before left it is only in memory.
+        var source = args.Get("from") is not { } from ? map : IsSameFile(from, map.File) ? new TmxMap(from, map.Source) : new TmxMap(from);
+        var layers = args.OneOf("layer", "all-layers") == "layer" ? args.GetAll("layer")!.Distinct().Select(source.FindLayer).ToArray() : source.Layers;
         var box = CellBox.Parse(source, args.Require("box"));
-        var layer = map.FindLayer(args.Get("to-layer") ?? sourceLayer.Name);
+        var targets = Targets(map, layers, args);
         var (toX, toY) = CellBox.ParsePair(args.Require("to"));
         var (mirrorX, mirrorY) = args.Get("mirror") switch
         {
@@ -20,18 +21,20 @@ static class CopyCommand
         };
         new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(map);
 
-        var gids = layer.Gids.ToArray();
-        for (var y = 0; y < box.Height; y++)
-            for (var x = 0; x < box.Width; x++)
-            {
-                var fromX = mirrorX ? box.Width - 1 - x : x;
-                var fromY = mirrorY ? box.Height - 1 - y : y;
-                gids[(toY + y) * map.Width + toX + x] = Mirror(Convert(sourceLayer.Gids[(box.Top + fromY) * source.Width + box.Left + fromX]));
-            }
-        var editor = new MapEditor(map);
-        var changed = editor.SetCells(layer, gids);
-        editor.Save(args.Positional[1]);
-        return $"{Text.Quote(layer.Name)}: {changed} cells changed";
+        return string.Join("\n", layers.Zip(targets, Copy));
+
+        string Copy(Layer from, Layer to)
+        {
+            var gids = to.Gids.ToArray();
+            for (var y = 0; y < box.Height; y++)
+                for (var x = 0; x < box.Width; x++)
+                {
+                    var fromX = mirrorX ? box.Width - 1 - x : x;
+                    var fromY = mirrorY ? box.Height - 1 - y : y;
+                    gids[(toY + y) * map.Width + toX + x] = Mirror(Convert(from.Gids[(box.Top + fromY) * source.Width + box.Left + fromX]));
+                }
+            return $"{Text.Quote(to.Name)}: {editor.SetCells(to, gids)} cells changed";
+        }
 
         // Tiled applies the diagonal flip before the other two, so toggling H or V mirrors a tile that is already flipped or rotated.
         uint Mirror(uint gid) => gid == 0 ? 0 : gid ^ (mirrorX ? Gid.H : 0) ^ (mirrorY ? Gid.V : 0);
@@ -47,4 +50,17 @@ static class CopyCommand
             return mine.FirstGid + id | Gid.FlipsOf(gid);
         }
     }
+
+    /// <summary>The layer each source layer is written to.</summary>
+    static Layer[] Targets(TmxMap map, Layer[] layers, Arguments args)
+    {
+        if (args.Get("to-layer") is { } name)
+            return args.Has("layer") && layers.Length == 1 ? [map.FindLayer(name)] : throw new CliError("--to-layer works only with a single --layer");
+        var missing = layers.Where(l => map.Layers.All(m => m.Name != l.Name)).Select(l => Text.Quote(l.Name)).ToArray();
+        if (missing.Length > 0)
+            throw new CliError($"{map.File} has no layer named {string.Join(" or ", missing)}; add it with \"tmxcli layer --add\", or name only the layers to copy with --layer");
+        return [.. layers.Select(l => map.FindLayer(l.Name))];
+    }
+
+    static bool IsSameFile(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 }

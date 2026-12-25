@@ -43,5 +43,9 @@ class TsxEditor(TsxFile file) : TextEditor(file.Source, file.Element)
         else Append(file.Element, text);
     }
 
-    public void Save(string path) => Save(path, file.File, ".tsx", "image", [file.Element.First("image")!["source"]!]);
+    public void Save(string path)
+    {
+        CheckOutput(path, file.File, ".tsx", "image", [file.Element.First("image")!["source"]!]);
+        Write(path);
+    }
 }

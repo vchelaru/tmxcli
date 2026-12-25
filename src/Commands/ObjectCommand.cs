@@ -5,17 +5,16 @@ static class ObjectCommand
     static readonly string[] Shapes = ["rectangle", "point", "polygon", "polyline"];
     const string Fields = "at size points name type " + Properties.Options;
 
-    public static string Run(string[] argv)
+    public static readonly EditCommand Command = new("object", "add set remove group " + Fields, "", Edit);
+
+    static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
-        var args = new Arguments("object", argv, 2, "add set remove group " + Fields);
-        var map = new TmxMap(args.Positional[0]);
         var verb = args.OneOf("add", "set", "remove");
         var fields = Fields.Split(' ').Where(args.Has).ToArray();
         if (args.Has("group") != (verb == "add")) throw new CliError(verb == "add" ? "--add needs --group <name>" : $"--group doesn't apply to --{verb}");
         if (verb == "remove" && fields.Length > 0) throw new CliError($"--{fields[0]} doesn't apply to --remove");
         if (verb == "set" && fields.Length == 0) throw new CliError("--set needs something to change, such as --at");
 
-        var editor = new MapEditor(map);
         int id;
         if (verb == "add") id = Add(editor, map, args);
         else
@@ -25,7 +24,6 @@ static class ObjectCommand
             if (verb == "remove") editor.RemoveChildren(o.Group, [o.Element]);
             else Set(editor, map, o, args);
         }
-        editor.Save(args.Positional[1]);
         return $"{verb} object {id}: {(editor.HasEdits ? "done" : "already so, nothing changed")}";
     }
 

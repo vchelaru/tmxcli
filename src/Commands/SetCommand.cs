@@ -2,10 +2,10 @@ namespace TmxCli.Commands;
 
 static class SetCommand
 {
-    public static string Run(string[] argv)
+    public static readonly EditCommand Command = new("set", "layer at box tile type flip", "clear", Edit);
+
+    static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
-        var args = new Arguments("set", argv, 2, "layer at box tile type flip", "clear");
-        var map = new TmxMap(args.Positional[0]);
         var layer = map.FindLayer(args.Require("layer"));
         var box = args.OneOf("at", "box") == "at" ? CellBox.ParseCell(map, args.Get("at")!) : CellBox.Parse(map, args.Get("box")!);
         var what = args.OneOf("tile", "type", "clear");
@@ -25,9 +25,7 @@ static class SetCommand
 
         var gids = layer.Gids.ToArray();
         for (var y = box.Top; y < box.Bottom; y++) gids.AsSpan(y * map.Width + box.Left, box.Width).Fill(gid);
-        var editor = new MapEditor(map);
         var changed = editor.SetCells(layer, gids);
-        editor.Save(args.Positional[1]);
         return $"{Text.Quote(layer.Name)}: {changed} cells changed";
     }
 

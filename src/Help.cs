@@ -59,14 +59,15 @@ static class Help
             "tmxcli find Level6Map.tmx --type HomeBase"),
         new("render",
             "Render the map, a box or chosen layers to a PNG",
-            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>]",
+            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]",
             $$"""
-            Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel.
+            Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel unless --scale is given.
             --layer <name>   Draw only this layer, even if it is hidden. Repeat for more.
             --hidden         Also draw hidden layers, such as GameplayLayer.
             --glue <screen>  Mark where the items placed in this Glue screen sit, and print each one's number, name, type and cell.
                              "ON SolidCollision" means GameplayLayer is solid at the item's position. Only this file is read, so
                              items placed in the screen it inherits from are missing.
+            --scale <n>      Enlarge the picture, markers included, 1 to 8 times with hard pixel edges.
             Object groups and parallax are not drawn.
             {{Coords}}
             """,
@@ -85,11 +86,15 @@ static class Help
             """,
             "tmxcli set Level6Map.tmx Level6Map.tmx --layer GameplayLayer --box 10,5,3,1 --tile StandardTileset:0"),
         new("copy",
-            "Copy a box of a layer within a map or from another map",
-            "tmxcli copy <in.tmx> <out.tmx> --layer <name> --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
+            "Copy a box of one, several or all layers within a map or from another map",
+            "tmxcli copy <in.tmx> <out.tmx> (--layer <name>... | --all-layers) --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
             $$"""
-            Reads --box from --layer and writes it with its top-left cell at --to. Flips are kept, and empty cells overwrite too.
-            --to-layer <name>    Layer to write. Defaults to the --layer name.
+            Reads --box from each layer and writes it with its top-left cell at --to. Flips are kept, and empty cells overwrite too.
+            Prints the cells changed per layer.
+            --layer <name>       Repeat for more. Each is written to the layer of the same name.
+            --all-layers         Every tile layer of the map the box is read from, hidden ones such as GameplayLayer included. Objects
+                                 are not copied. The command fails if <in.tmx> lacks one of the layers.
+            --to-layer <name>    Layer to write instead. Only with a single --layer.
             --from <source.tmx>  Read the box from this map instead of <in.tmx>. Tile ids are converted to <in.tmx>'s numbering; the
                                  command fails if <in.tmx> doesn't use a tileset the box needs.
             --mirror h|v         Mirror the box left to right (h) or top to bottom (v): cells are reversed and each tile is flipped.
@@ -153,6 +158,20 @@ static class Help
             {{Output}}
             """,
             "tmxcli object Level20Map.tmx Level20Map.tmx --add polygon --group \"Object Layer 1\" --at 80,368 --points \"0,0 0,80 48,80\" --type HillCollision --prop DownhillX:float=1"),
+        new("batch",
+            "Run several edit commands, one per line of a file or stdin, on one map",
+            "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)",
+            $$"""
+            Each line is a set, copy, layer, resize or object command without "tmxcli" and without the map paths:
+              copy --all-layers --box 42,38,21,8 --to 42,24
+              set --layer "Object Layer" --at 3,4 --clear
+            Each command sees what the lines before it did. <out.tmx> is written once, after the last line, and is the same as if the
+            commands had run one by one. If a line fails, the batch stops, names the line and writes nothing.
+            Arguments split on spaces. Quote one that has spaces in double or single quotes; a backslash is an ordinary character.
+            Blank lines and lines starting with # are ignored. Prints each line's number and result.
+            {{Output}}
+            """,
+            "tmxcli batch Level6Map.tmx Level6Map.tmx --file edits.txt"),
         new("tileset",
             "List a .tsx tileset's tiles that have a type, probability, animation, collision shape or custom property",
             "tmxcli tileset <set.tsx> [--id <id>]... [--type <type>]",

@@ -69,7 +69,7 @@ public class ReadTests
     [Fact]
     public void HelpCoversEveryCommand()
     {
-        foreach (var command in new[] { "info", "tiles", "find", "render", "set", "copy", "layer", "resize", "objects", "object", "tileset", "tile", "diff" })
+        foreach (var command in new[] { "info", "tiles", "find", "render", "set", "copy", "layer", "resize", "objects", "object", "batch", "tileset", "tile", "diff" })
         {
             Assert.Contains($"\n  {command} ", Cli.Run("--help"));
             Assert.Contains($"\n\nUsage: tmxcli {command} ", Cli.Run(command, "--help"));

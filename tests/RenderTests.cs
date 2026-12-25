@@ -48,4 +48,23 @@ public class RenderTests
         var image = ReadPng(png);
         Assert.Equal((6, 4, 10, 128, 0), (image.Width, image.Height, image.Data[0], image.Data[3], image.Data[^1]));
     }
+
+    [Fact]
+    public void ScaleRepeatsEachPixelOfTheMapAndItsMarkers()
+    {
+        var screen = Write("""{"NamedObjects":[{"InstanceName":"A","SourceClassType":"B","InstructionSaves":[{"Member":"X","Value":3}]}]}""", ".glsj");
+        string[] options = ["--box", "1,0,2,2", "--layer", "L", "--glue", screen];
+        var map = SmallMap("L", 1, 2, 3, 4, 1 | H, 2);
+        Cli.Run(["render", map, png, .. options]);
+        var plain = ReadPng(png);
+        Assert.StartsWith("12x12\n", Cli.Run(["render", map, png, "--scale", "3", .. options]));
+        var scaled = ReadPng(png);
+        Assert.Equal((12, 12), (scaled.Width, scaled.Height));
+        for (var i = 0; i < 144; i++) Assert.Equal(plain.Data[(i / 12 / 3 * 4 + i % 12 / 3) * 4], scaled.Data[i * 4]);
+    }
+
+    [Theory]
+    [InlineData("0"), InlineData("9"), InlineData("1.5")]
+    public void RefusesAScaleThatIsntOne(string scale) =>
+        Assert.Contains("1 to 8", Assert.Throws<CliError>(() => TopLeftCell(SmallMap("L", 1, 0, 0, 0, 0, 0), "--scale", scale)).Message);
 }

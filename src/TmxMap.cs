@@ -33,10 +33,13 @@ class TmxMap
     public static string ReadText(string file) =>
         System.IO.File.Exists(file) ? Encoding.Latin1.GetString(System.IO.File.ReadAllBytes(file)) : throw new CliError($"file not found: {file}");
 
-    public TmxMap(string file)
+    public TmxMap(string file) : this(file, ReadText(file)) { }
+
+    /// <param name="source">The file's text as <see cref="ReadText"/> returns it, saved or not.</param>
+    public TmxMap(string file, string source)
     {
         File = file;
-        Source = ReadText(file);
+        Source = source;
         Element = XmlElement.Parse(Source, file);
         if (Element.Name != "map") throw new CliError($"{file}: not a .tmx map");
         if (Element["orientation"] != "orthogonal") throw new CliError($"{file}: {Element["orientation"]} maps are not supported, only orthogonal");
