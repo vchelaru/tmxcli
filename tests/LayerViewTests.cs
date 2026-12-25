@@ -43,6 +43,17 @@ public class LayerViewTests
     }
 
     [Fact]
+    public void AViewDoesntShowWhatTheOneBeforeItDrew()
+    {
+        Cli.Run("render", map, png, "--box", "0,0,1,1", "--view", "a", "--view", "b=-*");
+        var image = ReadPng(png);
+        // 2x2 pictures side by side under titles of 30 pixels, each as wide as its title of 15. The sheet's background is 40.
+        Assert.Equal((102, 80), (image.Width, image.Height));
+        int Gray(int left) => image.Data[((24 + 30) * image.Width + left) * 4];
+        Assert.Equal((8, 40), (Gray(24), Gray(24 + 15 + 24)));
+    }
+
+    [Fact]
     public void EveryViewGetsTheGlueMarkers()
     {
         var level = Level("Level6Map");
@@ -55,7 +66,7 @@ public class LayerViewTests
     }
 
     [Theory]
-    [InlineData("no layer matches Boot_*. Layers: Base", "--layers", "-Boot_*"), InlineData("no layer matches Boots_A*A", "--layers", "-Boots_A*A"), InlineData("no layer matches X", "--view", "a=+X"), InlineData("expected +<layer> or -<layer>, got Base", "--layers", "Base")]
+    [InlineData("no layer matches Boot_*. Layers: Base", "--layers", "-Boot_*"), InlineData("no layer matches Boots_A*A", "--layers", "-Boots_A*A"), InlineData("no layer matches Boots*x*_B", "--layers", "-Boots*x*_B"), InlineData("no layer matches X", "--view", "a=+X"), InlineData("expected +<layer> or -<layer>, got Base", "--layers", "Base")]
     [InlineData("needs a title", "--view", "=-Base"), InlineData("can't be combined", "--layer", "Base", "--view", "a"), InlineData("doesn't apply to --ids", "--ids", "--view", "a")]
     public void Refuses(string message, params string[] options) => Assert.Contains(message, Refusal(options));
 }
