@@ -71,6 +71,15 @@ public class AreaDiffTests
         Assert.Contains("none -> SolidCollision 50% x2", Diff(map, "--collision", "--box", "0,0,2,1", "--to", "0,1", "--layers", "-A"));
     }
 
+    [Theory]
+    [InlineData("h", H, V), InlineData("v", V, H)]
+    public void MirrorsSlopes(string direction, uint right, uint wrong)
+    {
+        string Compare(uint flip) => Diff(Map(("L", [2, 0, 0, 2 | flip, 0, 0])), "--collision", "--box", "0,0,1,1", "--to", "0,1", "--mirror", direction);
+        Assert.Equal("the collision is the same", Compare(right));
+        Assert.Contains("(another shape)", Compare(wrong));
+    }
+
     [Fact]
     public void SaysWhenOnlyTheShapeDiffers() =>
         Assert.Equal("collision 1 cells differ, bounds 1,0,1,1\n SolidCollision 50% -> SolidCollision 50% (another shape) x1\n  0: 1",
