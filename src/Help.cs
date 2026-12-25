@@ -92,7 +92,7 @@ static class Help
             "tmxcli set Level6Map.tmx Level6Map.tmx --layer GameplayLayer --box 10,5,3,1 --tile StandardTileset:0"),
         new("copy",
             "Copy a box of one, several or all layers within a map or from another map",
-            "tmxcli copy <in.tmx> <out.tmx> (--layer <name>... | --all-layers) --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
+            "tmxcli copy <in.tmx> <out.tmx> (--layer <name>... | --all-layers | --map-layer <from>=<to>...) --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
             $$"""
             Reads --box from each layer and writes it with its top-left cell at --to. Flips are kept, and empty cells overwrite too.
             Prints the cells changed per layer.
@@ -100,6 +100,12 @@ static class Help
             --all-layers         Every tile layer of the map the box is read from, hidden ones such as GameplayLayer included. Objects
                                  are not copied. The command fails if <in.tmx> lacks one of the layers.
             --to-layer <name>    Layer to write instead. Only with a single --layer.
+            --map-layer <from>=<to>
+                                 Write layer <from> to layer <to>. One * in both stands for the same text: "Boots_*=Helmets_*" writes
+                                 Boots_FG01 to Helmets_FG01. Repeat for more; a full name wins over a pattern. Alone it copies just the
+                                 layers it matches; with --layer or --all-layers the others keep their names. The command never adds a
+                                 layer: it fails if one is missing (add it first with "tmxcli layer", also in a batch), or if two
+                                 layers would be written to the same one.
             --from <source.tmx>  Read the box from this map instead of <in.tmx>. Tile ids are converted to <in.tmx>'s numbering; the
                                  command fails if <in.tmx> doesn't use a tileset the box needs.
             --mirror h|v         Mirror the box left to right (h) or top to bottom (v): cells are reversed and each tile is flipped.
