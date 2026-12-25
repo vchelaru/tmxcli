@@ -22,7 +22,7 @@ static class BatchCommand
             if (line == "" || line[0] == '#') continue;
             try
             {
-                var words = Split(line);
+                var words = Text.SplitWords(line);
                 var command = Edits.FirstOrDefault(c => c.Name == words[0])
                     ?? throw new CliError($"a batch runs only {string.Join(", ", Edits.Select(c => c.Name))}, not {Text.Quote(words[0])}");
                 // The next command gets what it would read if this one had run on its own and saved.
@@ -46,35 +46,5 @@ static class BatchCommand
         // Console.In would decode with the console's code page.
         using var reader = new StreamReader(Console.OpenStandardInput(), Encoding.UTF8);
         return reader.ReadToEnd();
-    }
-
-    /// <summary>Splits on spaces outside quotes. Quotes are single or double, and a backslash is an ordinary character.</summary>
-    static string[] Split(string line)
-    {
-        var words = new List<string>();
-        StringBuilder? word = null;
-        var quote = '\0';
-        foreach (var c in line)
-        {
-            if (quote != '\0')
-            {
-                if (c == quote) quote = '\0';
-                else word!.Append(c);
-            }
-            else if (char.IsWhiteSpace(c))
-            {
-                if (word != null) words.Add(word.ToString());
-                word = null;
-            }
-            else
-            {
-                word ??= new();
-                if (c is '"' or '\'') quote = c;
-                else word.Append(c);
-            }
-        }
-        if (quote != '\0') throw new CliError($"a {quote} is not closed");
-        words.Add(word!.ToString());
-        return [.. words];
     }
 }

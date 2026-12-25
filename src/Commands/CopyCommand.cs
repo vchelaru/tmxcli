@@ -77,12 +77,13 @@ static class CopyCommand
         {
             if (text.Split('=') is not [var from, var to]) throw new CliError($"expected --map-layer <from>=<to>: {text}");
             var rename = new Rename(new(from), new(to));
-            return rename.To.HasStar && !rename.From.HasStar ? throw new CliError($"--map-layer {text}: a * on the right needs one on the left") : rename;
+            if (rename.From.Stars > 1 || rename.To.Stars > 1) throw new CliError($"--map-layer {text}: use at most one * on each side");
+            return rename.To.Stars > rename.From.Stars ? throw new CliError($"--map-layer {text}: a * on the right needs one on the left") : rename;
         }
 
         /// <summary>A full name wins over a pattern, and the first pattern over later ones.</summary>
-        public static string Apply(Rename[] renames, string name) => renames.Where(r => r.From.Matches(name)).OrderBy(r => r.From.HasStar).FirstOrDefault() is not { } rename ? name
-            : rename.To.Fill(rename.From.HasStar ? rename.From.StarOf(name) : "");
+        public static string Apply(Rename[] renames, string name) => renames.Where(r => r.From.Matches(name)).OrderBy(r => r.From.Stars).FirstOrDefault() is not { } rename ? name
+            : rename.To.Fill(rename.From.Stars > 0 ? rename.From.StarOf(name) : "");
     }
 
     static bool IsSameFile(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);

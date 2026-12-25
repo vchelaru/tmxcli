@@ -1,25 +1,28 @@
 namespace TmxCli;
 
-/// <summary>A layer name in which one * may stand for any text.</summary>
-class NamePattern
+/// <summary>A layer name in which each * stands for any text.</summary>
+class NamePattern(string text)
 {
-    readonly string text;
-    readonly int star;
+    readonly string[] parts = text != "" ? text.Split('*') : throw new CliError("a layer name is empty");
 
-    public NamePattern(string text)
+    public int Stars => parts.Length - 1;
+
+    public bool Matches(string name)
     {
-        this.text = text;
-        star = text.IndexOf('*');
-        if (text == "" || star != text.LastIndexOf('*')) throw new CliError($"expected a layer name with at most one *, got {Text.Quote(text)}");
+        if (Stars == 0) return name == text;
+        if (!name.StartsWith(parts[0], StringComparison.Ordinal)) return false;
+        var at = parts[0].Length;
+        foreach (var part in parts[1..^1])
+        {
+            var found = name.IndexOf(part, at, StringComparison.Ordinal);
+            if (found < 0) return false;
+            at = found + part.Length;
+        }
+        return name.Length - at >= parts[^1].Length && name.EndsWith(parts[^1], StringComparison.Ordinal);
     }
 
-    public bool HasStar => star >= 0;
-
-    public bool Matches(string name) => !HasStar ? name == text
-        : name.Length >= text.Length - 1 && name.StartsWith(text[..star], StringComparison.Ordinal) && name.EndsWith(text[(star + 1)..], StringComparison.Ordinal);
-
-    /// <summary>The part of a matching name that the * stands for.</summary>
-    public string StarOf(string name) => name[star..(name.Length - (text.Length - star - 1))];
+    /// <summary>What a matching name has in place of this pattern's only *.</summary>
+    public string StarOf(string name) => name[parts[0].Length..^parts[1].Length];
 
     /// <summary>This pattern as a name, with the * filled in.</summary>
     public string Fill(string starText) => text.Replace("*", starText);
