@@ -28,8 +28,8 @@ static class Help
     const string Thing = """
         A thing is everything in the box that isn't ground: its cells on all layers, such as a trunk and a treetop, its collision and the
         objects inside the box. Ground is a layer that is filled all around the box; a tile on it counts as part of the thing if it
-        differs from the tiles around the box and isn't found elsewhere without the thing. The output lists what was taken and what
-        was left. If the box cuts through the thing, the command stops and says where it goes on. A thing may touch something bigger,
+        differs from the tiles around the box and isn't found elsewhere without the thing, or if the thing is all around it. The output lists what was taken and what
+        was left, and why, and gives the command that takes the rest if it belongs to the thing. If the box cuts through the thing, the command stops and says where it goes on. A thing may touch something bigger,
         such as a tree at the edge of a forest: what the forest also has beside the box stays.
         """;
 
@@ -76,7 +76,7 @@ static class Help
             "tmxcli find Level1Map.tmx --type Door"),
         new("render",
             "Render the map, a box or chosen layers to a PNG",
-            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--no-objects] [--glue <screen.glsj>] [--scale <n>]\n                      [--collision [--engine frb1|frb2] [--type <type>]...] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
+            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--no-objects] [--glue <screen.glsj>] [--scale <n>] [--grid]\n                      [--collision [--outline] [--engine frb1|frb2] [--type <type>]...] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
             $$"""
             Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel unless --scale is given.
             --layer <name>   Draw only this layer, even if it is hidden. Repeat for more.
@@ -87,9 +87,12 @@ static class Help
                              "ON SolidCollision" means GameplayLayer is solid at the item's position. Only this file is read, so
                              items placed in the screen it inherits from are missing.
             --scale <n>      Enlarge the picture, markers included, 1 to 8 times with hard pixel edges.
+            --grid           Put the numbers of the columns and rows along the edges, and a line every few cells, so that a cell can be read
+                             off the picture. At --scale 2 or more every cell of 16 pixels has its number.
             --collision      Draw the collision shapes over the art, in a color per type, with a key below the picture. They come from the
                              shapes on the .tsx's tiles, as in the game, and from every tile layer, hidden ones too. A type counts if its
                              name ends in Collision or any of its tiles has a shape.
+            --outline        Draw only the outlines of the collision, so that the art's colors stay visible.
             --type <type>    Also draw tiles of this type, such as Ladder or Water, as collision. Repeat for more. The output names the
                              types that the map has and that are not drawn.
             --engine frb1|frb2
@@ -119,7 +122,8 @@ static class Help
             "tmxcli set <in.tmx> <out.tmx> --layer <name> (--at x,y | --box x,y,w,h) (--tile <tileset>:<id> | --type <type> | --clear) [--flip HVD]",
             $$"""
             --tile   Paint this tile.
-            --type   Paint the tile that has this type. If several have it, the command fails and lists them; pass one with --tile.
+            --type   Paint the tile that has this type. If several have it, it is the only one that the map uses already; if that isn't
+                     one either, the command fails and lists them; pass one with --tile.
             --clear  Empty the cells.
             --flip   Any of the letters H, V, D. Without it the tile is painted unflipped.
             {{Tiles}}
@@ -127,6 +131,19 @@ static class Help
             {{Output}}
             """,
             "tmxcli set Level1Map.tmx Level1Map.tmx --layer GameplayLayer --box 10,5,3,1 --tile StandardTileset:0"),
+        new("replace",
+            "Paint tiles over with other tiles wherever they are in the map, a layer or a box",
+            "tmxcli replace <in.tmx> <out.tmx> --tile <tileset>:<id>=<tileset>:<id>... [--layer <name>]... [--box x,y,w,h]",
+            $$"""
+            --tile <old>=<new>  Repeat for more. All are replaced at once, so A=B with B=A makes two tiles trade places. Flips are kept.
+                                One that isn't there is refused.
+            --layer <name>      Only on this layer. Repeat for more. Without it every tile layer counts, hidden ones too.
+            Objects that show a tile stay as they are. "tmxcli map-tileset --swap" replaces a whole tileset.
+            {{Tiles}}
+            {{Coords}}
+            {{Output}}
+            """,
+            "tmxcli replace Level1.tmx Level1.tmx --tile Tile_Sheet:38=Tile_Sheet:102 --tile Tile_Sheet:39=Tile_Sheet:103 --layer Ground"),
         new("block",
             "Paint a block of terrain, such as a hill or platform, at any size in the style of one already in a map",
             "tmxcli block <in.tmx> <out.tmx> --like x,y,w,h... --box x,y,w,h [--from <map.tmx>] [--to-layer <name>] [--open <sides>] [--no-join] [--layer <name>]...",
@@ -248,9 +265,10 @@ static class Help
             Everything from column or row <position> on moves over, objects included. The new cells continue the repeating pattern of each
             layer, such as a road, a forest or a wall with its collision, so no source columns have to be found and copied. <position> 0
             adds in front of the first, and the map's width or height adds after the last.
-            Pick a place where nothing that should stay whole is cut, such as a tree or door. The output lists the rows of each layer that
-            don't repeat there, and names a place nearby where more or all of them do. It also says when a pattern doesn't line up again
-            behind the new cells, and which counts would.
+            Pick a place where nothing that should stay whole is cut, such as a tree or door. The output lists the things and patches it goes
+            through, the rows of each layer that don't repeat there, and the rows whose new cells lack a tile that is on both sides. It
+            names a place nearby that cuts nothing, if there is one. It also says when a pattern doesn't line up again behind the new
+            cells, and which counts would.
             {{Output}}
             """,
             "tmxcli insert Level1Map.tmx Level1Map.tmx --columns 16 --at 60"),
@@ -302,11 +320,12 @@ static class Help
             "tmxcli object Level1Map.tmx Level1Map.tmx --add polygon --group \"Object Layer 1\" --at 80,368 --points \"0,0 0,80 48,80\" --type SlopeCollision --prop SpeedX:float=1"),
         new("batch",
             "Run several edit commands, one per line of a file or stdin, on one map",
-            "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)",
+            "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)\n       tmxcli batch <new.tmx> (--file <path> | --stdin), with new-map as the first line",
             $$"""
-            Each line is a set, block, cut, move, copy, layer, resize, object or map-tileset command without "tmxcli" and without the map paths:
+            Each line is a set, replace, block, cut, move, copy, layer, resize, insert, object or map-tileset command without "tmxcli" and without the map paths:
               copy --all-layers --box 42,38,21,8 --to 42,24
               set --layer "Object Layer" --at 3,4 --clear
+            To make a new map, give only its path and start with a line such as: new-map --like Level1.tmx --size 60,20
             Each command sees what the lines before it did. <out.tmx> is written once, after the last line, and is the same as if the
             commands had run one by one. If a line fails, the batch stops, names the line and writes nothing.
             Arguments split on spaces. Quote one that has spaces in double or single quotes; a backslash is an ordinary character.
@@ -316,22 +335,27 @@ static class Help
             "tmxcli batch Level1Map.tmx Level1Map.tmx --file edits.txt"),
         new("map-tileset",
             "Add a tileset to a map, remove one, or swap one for another",
-            "tmxcli map-tileset <in.tmx> <out.tmx> (--add <set.tsx> | --remove <tileset> | --swap <tileset>=<new.tsx>)",
+            "tmxcli map-tileset <in.tmx> <out.tmx> (--add <set.tsx> | --remove <tileset> | --swap <tileset>=<new.tsx> [--layer <name>]...)",
             """
             --add <set.tsx>               Put it after the others. Its tiles must be the size of the map's cells.
             --remove <tileset>            Refused when a cell or object uses it; the message lists them.
             --swap <tileset>=<new.tsx>    Tile 5 becomes tile 5 of the new one, in all cells and objects. Refused when the new one has too few tiles.
                                           If the map has the new one too, the two become one. This also replaces a tileset that is stored in the map.
+            --layer <name>                Swap only on this layer, and keep the old tileset for the others. Repeat for more.
             Tilesets behind one that needs more room get new numbers, along with their cells and objects; the output says so. Every command that
             edits a map does the same when a tileset has grown past the start of the next one and you use one of its new tiles.
             """,
             "tmxcli map-tileset Level1.tmx Level1.tmx --add Cave.tsx"),
         new("new-map",
             "Make an empty map with the layers and tilesets of another map, or from scratch",
-            "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--tileset <set.tsx>]...",
+            "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--keep-layer <name>]... [--keep-border] [--tileset <set.tsx>]...",
             """
             Takes the other map's settings, properties, tilesets, layers and object groups, without any tiles or objects. <out.tmx> must be new.
             --size w,h             In cells. The other map's size by default.
+            --keep-layer <name>    Take this layer's tiles over too, such as a background. Repeat for more.
+            --keep-border          Take over the walls, floor and ceiling along the edges, on all layers: from each edge through the first
+                                   rows or columns that are solid nearly all along.
+                                   What is kept is made longer or shorter in the middle to fit --size, as "tmxcli insert" does.
             --tileset <set.tsx>    Also use this tileset. Repeat for more. Its tiles must be the size of the map's cells.
             For a game that has no map yet, give --size, --tileset and one or more --layer <name>, back to front, instead of --like.
             """,
@@ -447,15 +471,17 @@ static class Help
             "tmxcli diff old.tmx Level1Map.tmx"),
         new("check",
             "List the cells where terrain art and collision disagree, such as an invisible wall or ground you fall through",
-            "tmxcli check <map.tmx> [--box x,y,w,h] [--engine frb1|frb2] [--type <type>]...",
+            "tmxcli check <map.tmx> [--against <old.tmx>] [--box x,y,w,h] [--engine frb1|frb2] [--type <type>]...",
             $$"""
             Learns from the map which tiles are terrain: those that have collision in at least 80% of the cells where they are seen. Tiles
             that have it in at most 20% are scenery, such as backgrounds and decoration. Lists two kinds of cells:
               terrain without collision   A terrain tile is seen, but nothing collides. The inside of a platform with only one-way
                                           collision on top is left out.
               collision without terrain   Something collides, but there is only scenery or nothing to see.
-            Not every cell listed is a mistake: levels often have an invisible wall at the border. Compare with the list from before an
-            edit. A tile that is wrong nearly everywhere can't be found this way, nor can one that the map mixes. Layers with parallax and
+            --against <old.tmx>  List only what is new since that version of the map, such as the file from before an edit. Columns and rows
+                                 that were inserted or cut off since are matched first. New cells that continue what was listed before
+                                 beside them are left out.
+            Not every cell listed is a mistake: levels often have an invisible wall at the border. A tile that is wrong nearly everywhere can't be found this way, nor can one that the map mixes. Layers with parallax and
             hidden layers don't count as seen.
             --engine, --type  How collision is made and which types to add, as in "tmxcli render".
             {{Coords}}

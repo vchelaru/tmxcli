@@ -109,4 +109,12 @@ public class InsertTests : LetterMaps
         Assert.DoesNotContain("go through", output);
         Assert.Contains("....ababababab....", Rows(edited, "Deco"));
     }
+
+    [Fact]
+    public void WallsAtBothSidesOfAWideMapAreNotMissingInTheMiddle()
+    {
+        var row = "X" + new string('.', 40) + "X";
+        Edit("insert", Map(("Ground", row)), "--columns 40 --at 20");
+        Assert.DoesNotContain("lack", output);
+    }
 }

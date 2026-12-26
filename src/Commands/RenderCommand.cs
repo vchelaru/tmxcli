@@ -4,7 +4,7 @@ static class RenderCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("render", argv, 2, "box layer glue scale layers view engine type", "hidden ids collision no-objects");
+        var args = new Arguments("render", argv, 2, "box layer glue scale layers view engine type", "hidden ids collision outline grid no-objects");
         var map = new TmxMap(args.Positional[0]);
         var path = args.Positional[1];
         if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png path: {path}");
@@ -15,17 +15,19 @@ static class RenderCommand
         if (args.Has("layer") && (args.Has("layers") || args.Has("view"))) throw new CliError("--layer draws only the layers it names; it can't be combined with --layers or --view");
         if (args.Has("engine") && !args.Has("collision")) throw new CliError("--engine says how collision is made, so it needs --collision");
         if (args.Has("type") && !args.Has("collision")) throw new CliError("--type adds a type to the collision, so it needs --collision");
+        if (args.Has("outline") && !args.Has("collision")) throw new CliError("--outline says how collision is drawn, so it needs --collision");
         var chosen = args.GetAll("layer")?.Select(map.FindLayer).ToArray();
 
         if (args.Has("ids"))
         {
-            if (new[] { "hidden", "glue", "scale", "layers", "view", "collision", "engine", "type", "no-objects" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
+            if (new[] { "hidden", "glue", "scale", "layers", "view", "collision", "engine", "type", "outline", "grid", "no-objects" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
             return IdPanels.Draw(map, box, chosen ?? map.Layers, path);
         }
         var items = args.Get("glue") is { } screen ? GlueItem.Read(screen) : null;
 
         var canvas = new Canvas(map, box);
-        var overlay = args.Has("collision") ? new CollisionOverlay(map, box, scale, CollisionRule.For(map.File, args.Get("engine")), Collision.ParseTypes(args, map)) : null;
+        var overlay = args.Has("collision") ? new CollisionOverlay(map, box, scale, CollisionRule.For(map.File, args.Get("engine")), Collision.ParseTypes(args, map), args.Has("outline")) : null;
+        var grid = args.Has("grid") ? new Grid(map, box, scale) : null;
         // As in the game, every layer's collision counts, whether its art shows or not.
         var start = new LayerView(chosen ?? [.. map.Layers.Where(l => l.Visible || hidden)], [.. (chosen ?? map.Layers).Select(l => new CollisionLayer(l, false))])
             .Change(map, args.Get("layers") ?? "");
@@ -37,6 +39,7 @@ static class RenderCommand
         var size = args.GetAll("view") is { } views ? DrawViews(views) : DrawOne();
         if (tileObjects.Length > 0) size += $"\n{DescribeObjects()}";
         if (overlay != null) size += $"\n{overlay.Describe()}";
+        if (grid != null) size += $"\n{grid.Describe()}";
         return items == null ? size : string.Join("\n", [size, legend.Length == 0 ? "no placed items" : "items (number name type cell)", .. legend]);
 
         string DescribeObjects()
@@ -50,7 +53,14 @@ static class RenderCommand
 
         string DrawOne()
         {
-            return Save(Picture(start), canvas.Width * scale, canvas.Height * scale);
+            var (pixels, width, height) = Framed(start);
+            return Save(pixels, width, height);
+        }
+
+        (byte[] Pixels, int Width, int Height) Framed(LayerView view)
+        {
+            var (width, height) = (canvas.Width * scale, canvas.Height * scale);
+            return grid == null ? (Picture(view), width, height) : grid.Frame(Picture(view), width, height);
         }
 
         string Save(byte[] pixels, int width, int height)
@@ -68,7 +78,7 @@ static class RenderCommand
             var titleHeight = (PixelFont.Height + 3) * textScale;
             var parts = views.Select(v => v.Split('=', 2)).Select(v => (Title: v[0].Trim(), View: start.Change(map, v.ElementAtOrDefault(1) ?? ""))).ToArray();
             if (parts.Any(p => p.Title == "")) throw new CliError("--view needs a title: --view \"<title>=<changes>\"");
-            var (width, height) = (canvas.Width * scale, canvas.Height * scale);
+            var (picture, width, height) = Framed(parts[0].View);
             var cellWidth = Math.Max(width, parts.Max(p => PixelFont.Width(p.Title)) * textScale);
             var (columns, sheetWidth, sheetHeight) = Sheet.Arrange(parts.Length, cellWidth, titleHeight + height, gap);
             var sheet = new Sheet(sheetWidth, sheetHeight);
@@ -76,7 +86,7 @@ static class RenderCommand
             {
                 var (left, top) = (gap + i % columns * (cellWidth + gap), gap + i / columns * (titleHeight + height + gap));
                 sheet.Write(parts[i].Title, left, top, textScale, Sheet.White, Sheet.Background);
-                var picture = Picture(parts[i].View);
+                if (i > 0) picture = Framed(parts[i].View).Pixels;
                 for (var y = 0; y < height; y++)
                     for (var x = 0; x < width; x++) sheet.Blend(left + x, top + titleHeight + y, picture.AsSpan((y * width + x) * 4, 4));
             }

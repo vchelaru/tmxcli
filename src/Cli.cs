@@ -11,6 +11,7 @@ static class Cli
         ["find"] = FindCommand.Run,
         ["render"] = RenderCommand.Run,
         ["set"] = SetCommand.Command.Run,
+        ["replace"] = ReplaceCommand.Command.Run,
         ["block"] = BlockCommands.Block.Run,
         ["cut"] = BlockCommands.Cut.Run,
         ["move"] = BlockCommands.Move.Run,

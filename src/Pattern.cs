@@ -58,7 +58,7 @@ static class Pattern
     {
         var ahead = line[at..].ToHashSet();
         return [.. line[..at].Distinct().Where(t => t != 0 && !cells.Contains(t) && ahead.Contains(t)
-            && Array.IndexOf(line, t, at) - Array.LastIndexOf(line, t, at - 1) <= Math.Max(Reach, cells.Length) * 2)];
+            && Array.IndexOf(line, t, at) - Array.LastIndexOf(line, t, at - 1) <= FarReach)];
     }
 
     /// <summary>New cells that continue only what is before the place, or only what is after it.</summary>

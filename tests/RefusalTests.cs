@@ -12,8 +12,8 @@ public class RefusalTests
     static void Refuses(string message, params string[] args) => Assert.Contains(message, Assert.Throws<CliError>(() => Cli.Run(args)).Message);
 
     [Fact]
-    public void AnAmbiguousType() => Refuses("2 tiles have type Solid; pass one with --tile:\n  one:0 used 1 times in this map\n  one:1 used 0 times in this map",
-        "set", map, output, "--layer", "L", "--at", "0,0", "--type", "Solid");
+    public void AnAmbiguousType() => Refuses("2 tiles have type Solid; pass one with --tile:\n  one:0 used 1 times in this map\n  one:1 used 1 times in this map",
+        "set", SmallMap("L", 1, 2, 0, 0, 0, 0), output, "--layer", "L", "--at", "0,0", "--type", "Solid");
 
     [Fact]
     public void AnUnknownType() => Refuses("Types: Door, Solid", "set", map, output, "--layer", "L", "--at", "0,0", "--type", "Nope");

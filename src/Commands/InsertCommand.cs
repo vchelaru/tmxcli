@@ -15,7 +15,8 @@ static class InsertCommand
         var at = WholeNumber("at", 0, length);
         var lineName = isColumns ? "rows" : "columns";
 
-        var fills = FillAt(at);
+        var place = new Places(map, isColumns, count);
+        var fills = place.FillAt(at);
         var (width, height) = isColumns ? (map.Width + count, map.Height) : (map.Width, map.Height + count);
         editor.SetAttribute(map.Element, isColumns ? "width" : "height", $"{length + count}", MapEditor.MapOrder);
         for (var l = 0; l < map.Layers.Length; l++)
@@ -23,7 +24,7 @@ static class InsertCommand
             var gids = new uint[width * height];
             for (var line = 0; line < lines; line++)
             {
-                var old = LineOf(map.Layers[l], line);
+                var old = place.LineOf(map.Layers[l], line);
                 uint[] cells = [.. old[..at], .. fills[l][line].Cells, .. old[at..]];
                 for (var i = 0; i < cells.Length; i++) gids[isColumns ? line * width + i : i * width + line] = cells[i];
             }
@@ -54,44 +55,63 @@ static class InsertCommand
         foreach (var kind in new[] { Problem.EndsBefore, Problem.EndsAfter })
             if (Problems(kind).ToArray() is { Length: > 0 } ends)
                 output.AddRange([$"something ends at {at} in these; the new cells continue what is {(kind == Problem.EndsBefore ? "before" : "after")} it:", .. ends]);
-        var lacking = map.Layers.Zip(fills).SelectMany(p => LackingRows(p.First, at, p.Second)).ToArray();
+        var lacking = map.Layers.Zip(fills).SelectMany(p => LackingRows(p.First, p.Second)).ToArray();
         if (lacking.Length > 0) output.AddRange([$"the new {axis} lack tiles that are on both sides of them in these {lineName}; copy them in if they should go on:", .. lacking]);
         var cut = CutPieces.At(map, isColumns, at);
         if (cut.Length > 0) output.AddRange([$"the new {axis} go through these, which are longer now; look at them, or insert somewhere else:", .. cut.Select(c => $"  {c}")]);
-        if (Unknown(fills) > 0)
+        if (Places.Unknown(fills) > 0)
         {
             output.Add($"couldn't continue these, since they don't repeat at {at}; the new cells there are empty, or like the cell before them where the layer has no gaps. Check them:");
             output.AddRange(Problems(Problem.Unknown));
         }
-        if (Open(at, fills) is > 0 and var open)
+        if (place.Open(at, fills) is > 0 and var open)
         {
-            var better = Enumerable.Range(1, Math.Max(0, length - 1)).Where(p => p != at && Math.Abs(p - at) <= 32).Select(p => (At: p, Open: Open(p, FillAt(p)))).OrderBy(p => p.Open).ThenBy(p => Math.Abs(p.At - at)).FirstOrDefault((At: at, Open: open));
-            if (better.Open < Math.Min(open, Cut)) output.Add($"--at {better.At} would {(better.Open == 0 ? "continue everything" : $"leave only {better.Open} {lineName} open")} and go through no thing or patch");
+            var better = place.Best(Math.Max(1, at - 32), Math.Min(length - 1, at + 32), at);
+            if (better.Open < Math.Min(open, Places.Cut)) output.Add($"--at {better.At} would {(better.Open == 0 ? "continue everything" : $"leave only {better.Open} {lineName} open")} and go through no thing or patch");
         }
         return string.Join("\n", output);
 
         int WholeNumber(string option, int least, int most) => int.TryParse(args.Require(option), out var n) && n >= least && n <= most ? n
             : throw new CliError($"--{option} takes a whole number from {least} to {most}: {args.Get(option)}");
 
-        // How much there is to repair after an insert there. Cutting a thing is worse than anything that can't be continued.
-        int Open(int place, Filled[][] filled) => Unknown(filled) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length);
-
-        IEnumerable<string> LackingRows(Layer layer, int place, Filled[] filled)
+        IEnumerable<string> LackingRows(Layer layer, Filled[] filled)
         {
-            var rows = Enumerable.Range(0, lines).Select(i => (Line: i, Tiles: Pattern.Lacking(LineOf(layer, i), place, filled[i].Cells))).Where(r => r.Tiles.Length > 0).ToArray();
+            var rows = Enumerable.Range(0, lines).Select(i => (Line: i, Tiles: Pattern.Lacking(place.LineOf(layer, i), at, filled[i].Cells))).Where(r => r.Tiles.Length > 0).ToArray();
             var tiles = rows.SelectMany(r => r.Tiles).Distinct().ToArray();
             if (rows.Length > 0) yield return $"  {Text.Quote(layer.Name)} {lineName} {CellList.Runs(rows.Select(r => r.Line))}: {string.Join(", ", tiles.Take(4).Select(map.TileName))}{(tiles.Length > 4 ? $" and {tiles.Length - 4} more" : "")}";
         }
 
-        int Crossing(int place) => map.Objects.Count(o => isColumns ? o.Bounds.Left < place * size && o.Bounds.Right > place * size : o.Bounds.Top < place * size && o.Bounds.Bottom > place * size);
-
         IEnumerable<string> Problems(Problem kind) => map.Layers.Zip(fills).Select(p => (p.First.Name, Lines: Enumerable.Range(0, lines).Where(i => p.Second[i].Problem == kind).ToArray()))
             .Where(p => p.Lines.Length > 0).Select(p => $"  {Text.Quote(p.Name)} {lineName} {CellList.Runs(p.Lines)}");
+    }
 
-        uint[] LineOf(Layer layer, int line) => isColumns ? layer.Gids[(line * map.Width)..((line + 1) * map.Width)] : [.. Enumerable.Range(0, map.Height).Select(y => layer.Gids[y * map.Width + line])];
+    static int Divisor(int a, int b) => b == 0 ? a : Divisor(b, a % b);
+
+    public enum Problem { None, Seam, EndsBefore, EndsAfter, Unknown }
+
+    public record struct Filled(uint[] Cells, int Period, Problem Problem);
+
+    /// <summary>What an insert does at each place.</summary>
+    public class Places(TmxMap map, bool isColumns, int count)
+    {
+        readonly int length = isColumns ? map.Width : map.Height, lines = isColumns ? map.Height : map.Width, size = isColumns ? map.TileWidth : map.TileHeight;
+
+        /// <summary>How many lines that can't be continued are as bad as one thing that is cut.</summary>
+        public const int Cut = 1000;
+
+        /// <summary>The place with the least to repair, and of those the closest to another.</summary>
+        public (int At, int Open) Best(int first, int last, int near) => Enumerable.Range(first, Math.Max(0, last - first + 1)).Select(p => (At: p, Open: Open(p, FillAt(p))))
+            .OrderBy(p => p.Open).ThenBy(p => Math.Abs(p.At - near)).FirstOrDefault((At: near, Open: int.MaxValue));
+
+        // How much there is to repair after an insert there. Cutting a thing is worse than anything that can't be continued.
+        public int Open(int place, Filled[][] filled) => Unknown(filled) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length);
+
+        int Crossing(int place) => map.Objects.Count(o => isColumns ? o.Bounds.Left < place * size && o.Bounds.Right > place * size : o.Bounds.Top < place * size && o.Bounds.Bottom > place * size);
+
+        public uint[] LineOf(Layer layer, int line) => isColumns ? layer.Gids[(line * map.Width)..((line + 1) * map.Width)] : [.. Enumerable.Range(0, map.Height).Select(y => layer.Gids[y * map.Width + line])];
 
         // By layer and line.
-        Filled[][] FillAt(int place)
+        public Filled[][] FillAt(int place)
         {
             var all = map.Layers.Select(_ => new Filled[lines]).ToArray();
             var ends = new List<(int Layer, int Line, uint[] Cells, Pattern.Fill? Before, Pattern.Fill? After)>();
@@ -109,16 +129,7 @@ static class InsertCommand
                     : new([.. Enumerable.Repeat(Pattern.IsFilled(cells, place) ? cells[place - 1] : 0, count)], 1, Problem.Unknown);
             return all;
         }
+
+        public static int Unknown(Filled[][] fills) => fills.Sum(f => f.Count(c => c.Problem == Problem.Unknown));
     }
-
-    static int Unknown(Filled[][] fills) => fills.Sum(f => f.Count(c => c.Problem == Problem.Unknown));
-
-    static int Divisor(int a, int b) => b == 0 ? a : Divisor(b, a % b);
-
-    /// <summary>How many lines that can't be continued are as bad as one thing that is cut.</summary>
-    const int Cut = 1000;
-
-    enum Problem { None, Seam, EndsBefore, EndsAfter, Unknown }
-
-    record struct Filled(uint[] Cells, int Period, Problem Problem);
 }

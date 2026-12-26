@@ -1,7 +1,7 @@
 namespace TmxCli;
 
-/// <summary>Draws collision shapes over a picture of a box of the map, translucent and outlined, with a color per type.</summary>
-class CollisionOverlay(TmxMap map, CellBox box, int scale, CollisionRule rule, IReadOnlyCollection<string> extraTypes)
+/// <summary>Draws collision shapes over a picture of a box of the map, translucent and outlined, or only outlined, with a color per type.</summary>
+class CollisionOverlay(TmxMap map, CellBox box, int scale, CollisionRule rule, IReadOnlyCollection<string> extraTypes, bool onlyOutline)
 {
     // By a type's place in the tilesets, so a type looks the same in every picture of the game's maps.
     static readonly byte[][] Colors =
@@ -42,9 +42,16 @@ class CollisionOverlay(TmxMap map, CellBox box, int scale, CollisionRule rule, I
                 for (var x = 0; x < width; x++)
                 {
                     if (!mask[y * width + x]) continue;
-                    var isEdge = !(In(x - 1, y) && In(x + 1, y) && In(x, y - 1) && In(x, y + 1));
-                    Canvas.Over(pixels, (y * width + x) * 4, color, isEdge ? 1 : 0.45);
+                    if (!onlyOutline) Canvas.Over(pixels, (y * width + x) * 4, color, IsEdge(x, y) ? 1 : 0.45);
+                    // Black inside the color, to show on art of the same color.
+                    else if (IsNear(x, y, 3)) Canvas.Over(pixels, (y * width + x) * 4, color, 1);
+                    else if (IsNear(x, y, 4)) Canvas.Over(pixels, (y * width + x) * 4, [0, 0, 0], 1);
                 }
+
+            bool IsEdge(int x, int y) => !(In(x - 1, y) && In(x + 1, y) && In(x, y - 1) && In(x, y + 1));
+
+            // Whether something that isn't of this type is less than so many pixels away.
+            bool IsNear(int x, int y, int distance) => !Enumerable.Range(1, distance - 1).All(d => In(x - d, y) && In(x + d, y) && In(x, y - d) && In(x, y + d));
 
             bool In(int x, int y) => x < 0 || y < 0 || x >= width || y >= height || mask[y * width + x];
         }

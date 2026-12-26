@@ -199,4 +199,20 @@ public class MapTilesetTests
         Assert.Contains("A: 2 cells: 2,0 0,1", Error("refresh-tileset", set, set, "--map", map).Replace("\"", ""));
         Assert.Equal(mapBefore, Bytes(map));
     }
+
+    [Fact]
+    public void SwapOnOneLayerKeepsTheOldTilesetForTheOthers()
+    {
+        var map = Write(MapXml(LayerXml("A", [1, 2 | H, 5, 0, 0, 0]) + LayerXml("B", [1, 0, 0, 0, 0, 0], id: 2)));
+        var other = NewSmallPath(".tsx");
+        Cli.Run("new-tileset", Png(4, 4, (_, _) => 0xff0000ff), other, "--tile-size", "2,2");
+        var output = NewSmallPath();
+        var text = Cli.Run("map-tileset", map, output, "--swap", $"one={other}", "--layer", "A");
+        var name = Path.GetFileNameWithoutExtension(other);
+        Assert.Contains("  0: 0", Cli.Run("find", output, "--tile", $"{name}:0"));
+        Assert.Equal([9, 10 | H, 5, 0, 0, 0], Gids(output, "A"));
+        Assert.Equal(Gids(map, "B"), Gids(output, "B"));
+        Assert.Contains("still one: B", text);
+        Assert.Contains("--layer says where to --swap", Assert.Throws<CliError>(() => Cli.Run("map-tileset", map, output, "--add", other, "--layer", "A")).Message);
+    }
 }

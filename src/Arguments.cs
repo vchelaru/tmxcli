@@ -9,11 +9,12 @@ class Arguments
 
     /// <param name="withValue">Options that take a value, separated by spaces.</param>
     /// <param name="switches">Options that don't, separated by spaces.</param>
-    public Arguments(string command, string[] args, int positionals, string withValue = "", string switches = "")
+    /// <param name="least">The fewest positionals, if not all are required.</param>
+    public Arguments(string command, string[] args, int positionals, string withValue = "", string switches = "", int? least = null)
     {
         var syntax = Help.Find(command)!.Usage;
         // A batch line leaves the paths out.
-        if (positionals == 0) syntax = syntax.Replace("tmxcli ", "").Replace(" <in.tmx> <out.tmx>", "");
+        if (positionals == 0) syntax = syntax.Replace("tmxcli ", "").Replace(" <in.tmx> <out.tmx>", "").Replace(" <out.tmx>", "");
         var usage = $"\nUsage: {syntax}\nRun \"tmxcli {command} --help\" for details.";
         var output = "";
         for (var i = 0; i < args.Length; i++)
@@ -35,7 +36,7 @@ class Arguments
             values.Add(takesValue ? args[++i] : "");
         }
         if (output != "") Positional.Add(output);
-        if (Positional.Count != positionals) throw new CliError($"expected {positionals} argument(s), got {Positional.Count}{usage}");
+        if (Positional.Count > positionals || Positional.Count < (least ?? positionals)) throw new CliError($"expected {positionals} argument(s), got {Positional.Count}{usage}");
     }
 
     public bool Has(string option) => options.ContainsKey(option);

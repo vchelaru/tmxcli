@@ -262,4 +262,17 @@ public class CollisionTests
         Assert.Contains("not a plain rectangle or polygon", Assert.Throws<CliError>(() => Render(map, "--engine", "frb1")).Message);
         Cli.Run("render", map, png);
     }
+
+    [Fact]
+    public void OutlineLeavesTheArtInsideVisible()
+    {
+        var map = Map(("L", [1, 1, 1, 1, 1, 1]));
+        var filled = Render(map, "--scale", "8");
+        var outlined = Render(Map(("L", [1, 0, 0, 0, 0, 0])), "--scale", "8", "--outline");
+        Assert.Equal('#', At(filled, 8, 0.9, 0.9));
+        Assert.Equal('.', At(outlined, 8, 0.9, 0.9));
+        Assert.Equal('#', At(outlined, 8, 1.95, 1));
+        Assert.Equal('.', At(outlined, 8, 2.05, 1));
+        Assert.Contains("--outline says how collision is drawn", Assert.Throws<CliError>(() => Cli.Run("render", map, png, "--outline")).Message);
+    }
 }

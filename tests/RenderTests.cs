@@ -116,4 +116,31 @@ public class RenderTests
     [InlineData("0"), InlineData("9"), InlineData("1.5")]
     public void RefusesAScaleThatIsntOne(string scale) =>
         Assert.Contains("1 to 8", Assert.Throws<CliError>(() => TopLeftCell(SmallMap("L", 1, 0, 0, 0, 0, 0), "--scale", scale)).Message);
+
+    [Fact]
+    public void GridNumbersTheCellsAndMovesThePictureInByItsFrame()
+    {
+        var map = SmallMap("L", 1, 2, 3, 4, 1, 2);
+        Cli.Run("render", map, png, "--scale", "8");
+        var plain = ReadPng(png);
+        Assert.EndsWith("grid: a line every 5 columns and 5 rows, at the left and top of the numbered cell", Cli.Run("render", map, png, "--scale", "8", "--grid"));
+        var framed = ReadPng(png);
+        // One digit of 5x7 pixels at scale 8, and 8 pixels around it.
+        const int left = 5 * 8 + 8, top = 7 * 8 + 8;
+        Assert.Equal((plain.Width + left * 2, plain.Height + top * 2), (framed.Width, framed.Height));
+        for (var y = 0; y < plain.Height; y++)
+            Assert.Equal(plain.Data.Chunk(4).Skip(y * plain.Width).Take(plain.Width), framed.Data.Chunk(4).Skip((top + y) * framed.Width + left).Take(plain.Width));
+        Assert.Contains("--grid doesn't apply to --ids", Assert.Throws<CliError>(() => Cli.Run("render", map, png, "--ids", "--grid")).Message);
+    }
+
+    [Fact]
+    public void GridDrawsALineAtEveryFifthCell()
+    {
+        var map = Write(MapXml("").Replace("width=\"3\" height=\"2\"", "width=\"12\" height=\"2\""));
+        Cli.Run("render", map, png, "--scale", "8", "--box", "2,0,8,1", "--grid");
+        var image = ReadPng(png);
+        // Cells are 16 pixels wide, and column 5 is the fourth one.
+        var row = Enumerable.Range(0, 128).Where(x => image.Data[((64 + 1) * image.Width + 48 + x) * 4] > 150).ToArray();
+        Assert.Equal([48], row);
+    }
 }
