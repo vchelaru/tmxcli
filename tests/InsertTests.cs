@@ -41,7 +41,7 @@ public class InsertTests : LetterMaps
     {
         Edit("insert", Map(("Ground", "kkkkkkkkkkkk"), ("Deco", "..ab........")), "--columns 2 --at 3");
         Assert.Equal("..a..b........", Rows(edited, "Deco"));
-        Assert.Contains("  Deco rows 0\n", output);
+        Assert.Contains("  Deco rows 0", output);
         Assert.Contains("--at 2 would continue everything", output);
     }
 
@@ -99,7 +99,19 @@ public class InsertTests : LetterMaps
     {
         Edit("insert", Map(("Ground", "kkkkkkkkkkabcdekkkkkkkkkkkkkkkkkkkkkkkkk/kkkkkkkkkkfghipkkkkkkkkkkkkkkkkkkkkkkkkk")), "--columns 2 --at 12");
         Assert.Contains("go through these, which are longer now; look at them, or insert somewhere else:\n  Ground 10,0,5,2", output);
-        Assert.Contains("--at 10 would continue everything and go through no thing or patch", output);
+        Assert.Contains("--at 10 would continue everything and neither go through a thing or patch nor repeat one", output);
+    }
+
+    [Fact]
+    public void SaysWhatEndsThereAndIsRepeatedAndSuggestsABetterPlaceFirst()
+    {
+        // At 13 the bush abb/fgg ends, and its end would be repeated.
+        var map = Map(("Deco", "..........abb.........................../..........fgg..........................."));
+        Edit("insert", map, "--columns 2 --at 13");
+        Assert.Equal("--at 14 would continue everything and neither go through a thing or patch nor repeat one", output.Split('\n')[1]);
+        Assert.Contains("these end at 13 and the new columns repeat their end; insert somewhere else, or clear it away:\n  Deco 10,0,3,2", output);
+        Edit("insert", map, "--columns 2 --at 14");
+        Assert.DoesNotContain("repeat", output);
     }
 
     [Fact]

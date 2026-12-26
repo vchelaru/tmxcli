@@ -23,6 +23,18 @@ class TerrainTiles
     readonly HashSet<(string Layer, uint Gid)> alsoSeen = [];
     /// <summary>The open sides of roles, as directions of the wangid, that an example showed with nothing beyond, and with tiles of something else.</summary>
     readonly HashSet<(TerrainRole Role, int Side)> seenOpen = [], seenAgainst = [];
+    /// <summary>The example's tiles that have an edge at a side.</summary>
+    readonly HashSet<uint> edgeTiles = [];
+    /// <summary>The example's cells that show an edge where the terrain goes on, since blocks are stacked there.</summary>
+    public List<int> Seams { get; } = [];
+    /// <summary>What the example has besides it.</summary>
+    public List<string> LeftOut { get; } = [];
+    /// <summary>Boxes elsewhere in the example's map, with their layers, that can have tiles for roles it lacks.</summary>
+    public Lazy<(CellBox Box, string Layer)[]> Places { get; private set; } = new([]);
+    /// <summary>Lines for "tmxcli batch" that paint cells with blocks instead, which join or not. Null when there are none.</summary>
+    public Func<HashSet<int>, HashSet<uint>, bool, string?>? AsBlocks { get; private set; }
+    /// <summary>The same terrain with the roles that it lacks from other places.</summary>
+    public Func<(CellBox Box, string Layer)[], TerrainTiles>? With { get; private set; }
     /// <summary>Whether a flipped tile of the terrain is terrain too. Its role isn't known.</summary>
     readonly bool isStored;
 
@@ -45,7 +57,8 @@ class TerrainTiles
     public bool Has(uint gid) => gid != 0 && members.Contains(isStored ? Gid.WithoutFlips(gid) : gid);
     public bool HasUnder(uint slope) => under.ContainsKey(slope);
     public bool IsUnclear(TerrainRole role, int side) => seenAgainst.Contains((role, side)) && !seenOpen.Contains((role, side));
-    bool HasInnerCorners => flat.Keys.Any(r => r.Inner != 0);
+    /// <summary>Whether there is art for inner corners. A map can also have the plain inside there, which is none.</summary>
+    bool HasInnerCorners => flat.Any(f => f.Key.Inner != 0 && f.Value.Any(c => !flat.Any(p => p.Key.Inner == 0 && p.Value.Any(q => q.Gid == c.Gid))));
 
     /// <summary>The slope tile that a cell's tile is, or 0. A stored one can be flipped in the map.</summary>
     public uint SlopeOf(uint gid)
@@ -77,6 +90,9 @@ class TerrainTiles
         withoutCorner = need.Role.Inner != 0 && !HasInnerCorners;
         return withoutCorner ? flat.GetValueOrDefault(need.Role with { Inner = 0 }, []) : [];
     }
+
+    /// <summary>The tiles that have a role.</summary>
+    public HashSet<uint> InUse => [.. flat.Values.SelectMany(c => c).Select(c => c.Gid)];
 
     /// <summary>The roles that a tile is known to have. A flipped one with a stored role has none.</summary>
     public TerrainRole[] RolesOf(uint gid) => [.. flat.Where(f => f.Value.Any(c => c.Gid == gid)).Select(f => f.Key)];
@@ -120,7 +136,7 @@ class TerrainTiles
     public IEnumerable<string> Describe()
     {
         yield return $"{Name}: art on {Text.Quote(Layer)}, {(Others.Length == 0 ? "no collision layer" : $"collision on {string.Join(", ", Others.Select(Text.Quote))}")}";
-        foreach (var note in Notes) yield return note;
+        foreach (var note in Notes.Concat(LeftOut)) yield return note;
     }
 
     /// <summary>The terrain whose roles are stored in one of the map's tilesets.</summary>
@@ -140,7 +156,7 @@ class TerrainTiles
         var tileset = hits[0].Tileset;
         var terrain = hits[0].Set.Terrain;
         var file = Path.GetFileName(tileset.Details.File);
-        var result = new TerrainTiles(map, $"terrain {Text.Quote(terrain)}", true, role => $"Give a tile of {file} that role with \"tmxcli terrain --name {Text.Quote(terrain)} --role <id>={role}\"");
+        var result = new TerrainTiles(map, $"terrain {Text.Quote(terrain)}", true, role => role.StartsWith("under a slope", StringComparison.Ordinal) ? "The cell below a slope with a tile of its own there needs terrain on all sides: draw more of it around that cell" : $"Give a tile of {file} that role with \"tmxcli terrain --name {Text.Quote(terrain)} --role <id>={role}\"");
         var weights = tileset.Details.Element.All("tile").Where(t => t["probability"] != null).ToDictionary(t => uint.Parse(t["id"]!), t => Num.Parse(t["probability"]!));
         TileChoice Choice(uint id) => new(map.GidOf(tileset, id), weights.GetValueOrDefault(id, 1));
 
@@ -186,18 +202,48 @@ class TerrainTiles
     }
 
     /// <summary>The terrain that is in boxes of a map.</summary>
+    /// <param name="more">Boxes with the same terrain that give only the roles that it lacks.</param>
     /// <param name="layer">The layer its art is on, or null to find it.</param>
-    public static TerrainTiles Learned(TmxMap map, TmxMap source, CellBox[] boxes, string? layer, string? toLayer)
+    public static TerrainTiles Learned(TmxMap map, TmxMap source, CellBox[] boxes, (CellBox Box, string Layer)[] more, string? layer, string? toLayer)
     {
         var result = new TerrainTiles(map, "the terrain in the example", false, role => $"Add a --like box around terrain that has {role}");
-        var examples = boxes.Select(b => TerrainIn(source, b, layer)).ToArray();
+        var examples = boxes.Select(b => TerrainExample.In(source, b, layer)).ToArray();
         if (toLayer == null && examples.Select(e => e.Layer.Name).Distinct().Count() > 1)
             throw new CliError($"the examples are on different layers, {string.Join(" and ", examples.Select(e => Text.Quote(e.Layer.Name)).Distinct())}; pass --to-layer <name>, the layer to paint on, or --layer <name>, the one the examples are on");
         result.Layer = toLayer ?? examples[0].Layer.Name;
+        examples = [.. examples, .. more.Select(m => TerrainExample.In(source, m.Box, m.Layer))];
 
         var shapes = new Collision(source, CollisionRule.For(source.File, null).Engine, []).Of(source.Layers.Select(l => new CollisionLayer(l, false)));
+        var all = examples.SelectMany(e => e.Cells.Select(i => e.Layer.Gids[i])).ToHashSet();
+        var sloped = examples.SelectMany(e => e.Cells.Where(i => shapes[i].Any(s => TileShape.Of(s.Points, map.TileWidth, map.TileHeight).IsSlope)).Select(i => e.Layer.Gids[i])).ToHashSet();
+        var edges = examples.Select(e => e.Layer).Distinct().ToDictionary(l => l, l => Edges(l, all));
+        for (var e = 0; e < examples.Length; e++)
+        {
+            var (art, cells, around) = examples[e];
+            // The box can also have other terrain that this one touches, such as the floor below a hill.
+            var kinds = edges[art].Kinds(cells);
+            var own = e < boxes.Length ? kinds[0] : kinds.FirstOrDefault(k => k.Any(i => result.edgeTiles.Contains(art.Gids[i]))) ?? throw new CliError($"{more[e - boxes.Length].Box} has other terrain");
+            examples[e] = (art, own, around);
+            if (e >= boxes.Length) continue;
+            result.edgeTiles.UnionWith(edges[art].EdgeTiles(own));
+            if (kinds.Count > 1)
+                result.LeftOut.Add($"left out of --like {boxes[e]}, since it is terrain of another kind: {string.Join("; ", kinds.Where(k => k != own).Select(k => $"{string.Join(", ", k.GroupBy(i => art.Gids[i]).OrderByDescending(g => g.Count()).Take(3).Select(g => source.TileName(g.Key)))} at {CellList.Bounds(source.Width, [.. k])}"))}. If you mean one of those, give a --like box with little else in it");
+        }
+        if (more.Length == 0)
+        {
+            result.AsBlocks = (shape, tiles, join) => TerrainBlocks.Lines(map, source, boxes.Concat(result.Places.Value.Select(p => p.Box)), result.edgeTiles, result.Layer, shape, tiles, join);
+            result.With = places =>
+            {
+                var all = Learned(map, source, boxes, places, layer, toLayer);
+                all.AsBlocks = result.AsBlocks;
+                return all;
+            };
+            result.Places = new(() => [.. source.Layers.Where(l => l.Visible && l.MovesWithMap).SelectMany(l => TerrainExample.Places(source, l, all, result.edgeTiles, [.. examples.Where(e => e.Layer == l).SelectMany(e => e.Cells)]).Select(b => (b, l.Name)))]);
+        }
         var known = examples.SelectMany(e => e.Cells.Select(i => e.Layer.Gids[i])).ToHashSet();
-        foreach (var (art, cells) in examples)
+        edges = edges.Keys.ToDictionary(l => l, l => Edges(l, known));
+        foreach (var (art, cells, _) in examples[..boxes.Length]) result.Seams.AddRange(cells.Where(i => edges[art].IsSeam(i)));
+        foreach (var (art, cells, _) in examples)
             foreach (var i in cells)
             {
                 var gid = map.Convert(source, art.Gids[i]);
@@ -208,8 +254,10 @@ class TerrainTiles
                 result.slopeWeights[gid] = result.slopeWeights.GetValueOrDefault(gid) + 1;
             }
 
-        foreach (var (art, cells) in examples)
+        for (var e = 0; e < examples.Length; e++)
         {
+            var (art, cells, _) = examples[e];
+            var given = e < boxes.Length ? [] : result.flat.Keys.ToHashSet();
             uint[] gids = [.. art.Gids.Select(g => known.Contains(g) ? map.Convert(source, g) : 0)];
             var field = new TerrainField(source.Width, source.Height, [.. gids.Select(result.Has)], [.. gids.Select(result.SlopeOf)], result);
             var level = cells.Where(i => field.Slopes[i] == 0).ToList();
@@ -217,47 +265,24 @@ class TerrainTiles
             var samples = level.Select(i => (Cell: i, field.NeedAt(i).Role)).ToList();
             var otherKind = result.LearnCompanions(source, art, samples, [.. cells.Where(i => field.Slopes[i] != 0).Select(i => (i, field.Slopes[i]))]);
             // Art goes with its collision, so water beside solid ground doesn't give it tiles that the ground has too.
-            var own = samples.Where(s => !otherKind.Contains(s.Cell)).Select(s => s.Role).ToHashSet();
-            foreach (var (i, role) in samples)
+            var own = samples.Where(s => !otherKind.Contains(s.Cell) && !edges[art].IsSeam(s.Cell)).Select(s => s.Role).ToHashSet();
+            // Where a later layer has the same terrain in front, a tile that doesn't fit isn't seen. So it only gives roles that nothing else has.
+            var covers = source.Layers.SkipWhile(l => l != art).Skip(1).Where(l => l.Visible && l.MovesWithMap).ToArray();
+            var isCovered = samples.ToLookup(s => covers.Any(l => all.Contains(l.Gids[s.Cell])));
+            var inSight = isCovered[false].Where(s => !edges[art].IsSeam(s.Cell)).Select(s => s.Role).ToHashSet();
+            foreach (var (i, role) in isCovered[false].Concat(isCovered[true].Where(s => !inSight.Contains(s.Role) && !edges[art].ShowsEdge(s.Cell))))
                 if (field.Next(i, 0) is not { } top || field.Slopes[top] == 0 || role != default)
                 {
+                    // A tile with an edge where the terrain goes on begins another block there. Its place isn't its role.
+                    if (given.Contains(role) || edges[art].IsSeam(i)) continue;
                     foreach (var side in new[] { 0, 2, 4, 6 })
                         if (!role.Reaches(side) && field.Next(i, side) is { } next) (art.Gids[next] == 0 ? result.seenOpen : result.seenAgainst).Add((role, side));
                     if (!otherKind.Contains(i) || !own.Contains(role)) Add(result.flat, role, new(gids[i], 1, [field.Around(i)]));
                 }
         }
         return result;
-    }
 
-    /// <summary>The terrain in a box: the biggest connected piece of what differs from the tiles around it.</summary>
-    static (Layer Layer, HashSet<int> Cells) TerrainIn(TmxMap source, CellBox box, string? layer)
-    {
-        var found = (layer != null ? [source.FindLayer(layer)] : source.Layers.Where(l => l.Visible && l.MovesWithMap)).Select(l => (Layer: l, Cells: Piece(l))).Where(l => l.Cells.Count > 0)
-            // A visible layer with only typed tiles is more likely collision than art.
-            .OrderBy(l => l.Cells.All(i => source.TypeOf(l.Layer.Gids[i]) != null)).ThenByDescending(l => l.Cells.Count).FirstOrDefault();
-        return found.Layer != null ? found : throw new CliError($"--like {box}: {(layer == null ? "no layer" : Text.Quote(layer))} has terrain there that ends inside the box or beside it. Put the box around a whole hill, platform, pond or patch, with a cell of what is around it");
-
-        HashSet<int> Piece(Layer l)
-        {
-            var sides = BlockPainter.Around.Select(a => BlockPainter.CellsOf(box).Select(c => (X: c.X + a.X, Y: c.Y + a.Y))
-                .Where(c => (c.X < box.Left || c.Y < box.Top || c.X >= box.Right || c.Y >= box.Bottom) && c.X >= 0 && c.Y >= 0 && c.X < source.Width && c.Y < source.Height).Select(c => l.Gids[c.Y * source.Width + c.X]).ToHashSet()).Where(s => s.Count > 0).ToArray();
-            var inside = BlockPainter.CellsOf(box).Select(c => c.Y * source.Width + c.X).ToHashSet();
-            // On a layer with gaps, terrain ends at the gaps. On one that is filled, it ends at the ground that is on most sides of the box.
-            var outside = inside.Any(i => l.Gids[i] == 0) || sides.Any(s => s.Contains(0)) ? [0]
-                : sides.SelectMany(s => s).Distinct().Where(g => sides.Count(s => s.Contains(g)) >= Math.Min(3, sides.Length)).ToHashSet();
-            var best = new HashSet<int>();
-            var rest = outside.Count == 0 ? [] : inside.Where(i => !outside.Contains(l.Gids[i])).ToHashSet();
-            while (rest.Count > 0)
-            {
-                var piece = new List<int> { rest.First() };
-                rest.Remove(piece[0]);
-                for (var n = 0; n < piece.Count; n++)
-                    foreach (var next in new[] { piece[n] - 1, piece[n] + 1, piece[n] - source.Width, piece[n] + source.Width })
-                        if ((next / source.Width == piece[n] / source.Width || next % source.Width == piece[n] % source.Width) && rest.Remove(next)) piece.Add(next);
-                if (piece.Count > best.Count) best = [.. piece];
-            }
-            return best;
-        }
+        TerrainEdges Edges(Layer l, HashSet<uint> tiles) => new(source, l, tiles, [.. examples.Where(e => e.Layer == l).SelectMany(e => e.Around)], sloped);
     }
 
     /// <summary>Finds the layers with collision for the art, and what they have most often where each role and slope is.</summary>

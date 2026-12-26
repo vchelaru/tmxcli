@@ -59,6 +59,8 @@ static class InsertCommand
         if (lacking.Length > 0) output.AddRange([$"the new {axis} lack tiles that are on both sides of them in these {lineName}; copy them in if they should go on:", .. lacking]);
         var cut = CutPieces.At(map, isColumns, at);
         if (cut.Length > 0) output.AddRange([$"the new {axis} go through these, which are longer now; look at them, or insert somewhere else:", .. cut.Select(c => $"  {c}")]);
+        var repeated = at == 0 || at == length ? [] : place.Repeated(at, fills);
+        if (repeated.Length > 0) output.AddRange([$"these end at {at} and the new {axis} repeat their end; insert somewhere else, or clear it away:", .. repeated.Select(c => $"  {c}")]);
         if (Places.Unknown(fills) > 0)
         {
             output.Add($"couldn't continue these, since they don't repeat at {at}; the new cells there are empty, or like the cell before them where the layer has no gaps. Check them:");
@@ -67,7 +69,7 @@ static class InsertCommand
         if (place.Open(at, fills) is > 0 and var open)
         {
             var better = place.Best(Math.Max(1, at - 32), Math.Min(length - 1, at + 32), at);
-            if (better.Open < Math.Min(open, Places.Cut)) output.Add($"--at {better.At} would {(better.Open == 0 ? "continue everything" : $"leave only {better.Open} {lineName} open")} and go through no thing or patch");
+            if (better.Open < Math.Min(open, Places.Cut)) output.Insert(1, $"--at {better.At} would {(better.Open == 0 ? "continue everything" : $"leave only {better.Open} {lineName} open")} and neither go through a thing or patch nor repeat one");
         }
         return string.Join("\n", output);
 
@@ -96,15 +98,17 @@ static class InsertCommand
     {
         readonly int length = isColumns ? map.Width : map.Height, lines = isColumns ? map.Height : map.Width, size = isColumns ? map.TileWidth : map.TileHeight;
 
-        /// <summary>How many lines that can't be continued are as bad as one thing that is cut.</summary>
+        /// <summary>How many lines that can't be continued are as bad as one thing that is cut or repeated.</summary>
         public const int Cut = 1000;
 
         /// <summary>The place with the least to repair, and of those the closest to another.</summary>
         public (int At, int Open) Best(int first, int last, int near) => Enumerable.Range(first, Math.Max(0, last - first + 1)).Select(p => (At: p, Open: Open(p, FillAt(p))))
             .OrderBy(p => p.Open).ThenBy(p => Math.Abs(p.At - near)).FirstOrDefault((At: near, Open: int.MaxValue));
 
-        // How much there is to repair after an insert there. Cutting a thing is worse than anything that can't be continued.
-        public int Open(int place, Filled[][] filled) => Unknown(filled) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length);
+        // How much there is to repair after an insert there. Cutting or repeating a thing is worse than anything that can't be continued.
+        public int Open(int place, Filled[][] filled) => Unknown(filled) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length + Repeated(place, filled).Length);
+
+        public string[] Repeated(int place, Filled[][] filled) => CutPieces.Repeated(map, isColumns, place, (layer, line) => filled[layer][line].Cells);
 
         int Crossing(int place) => map.Objects.Count(o => isColumns ? o.Bounds.Left < place * size && o.Bounds.Right > place * size : o.Bounds.Top < place * size && o.Bounds.Bottom > place * size);
 

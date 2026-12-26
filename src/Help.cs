@@ -162,7 +162,9 @@ static class Help
             The tiles, one of:
             --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain"; "tmxcli tileset" lists them.
             --like x,y,w,h    Learn them from terrain in a map: a box around a whole hill, pond or patch, with a cell of what is around it.
-                              Repeat it to add roles that the first lacks. Slopes are the cells with sloped collision.
+                              Roles that it lacks come from other places in that map with the same terrain, which the output names. Repeat
+                              it to choose them yourself. Of several kinds of terrain in the box, such as a hill on a floor, the biggest is
+                              used and the output names the rest. Slopes are the cells with sloped collision.
             --to-layer <name> The layer to paint on. Without it, the one that has most of the terrain, or the example's.
             --from <map.tmx>  The map with the example, or with --terrain a map that shows its layer and collision when this one has none of it yet.
             --layer <name>    The layer the example's art is on, if the wrong one was found.
