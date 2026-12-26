@@ -297,16 +297,12 @@ static class Help
             """,
             "tmxcli layer Level1Map.tmx Level1Map.tmx --add Clouds --above Trees"),
         new("insert",
-            "Widen or heighten a map in the middle: insert columns or rows that continue what is there",
+            "Widen or heighten a map in the middle: insert empty columns or rows",
             "tmxcli insert <in.tmx> <out.tmx> (--columns <n> | --rows <n>) --at <position>",
             $$"""
-            Everything from column or row <position> on moves over, objects included. The new cells continue the repeating pattern of each
-            layer, such as a road, a forest or a wall with its collision, so no source columns have to be found and copied. <position> 0
-            adds in front of the first, and the map's width or height adds after the last.
-            Pick a place where nothing that should stay whole is cut, such as a tree or door. The output lists the things and patches it goes
-            through, the rows of each layer that don't repeat there, and the rows whose new cells lack a tile that is on both sides. It
-            names a place nearby that cuts nothing, if there is one, and says so when nothing needs to be fixed. It also says when a pattern doesn't line up again behind the new
-            cells, and which counts would.
+            Everything from column or row <position> on moves over, objects included, and the new cells are empty on every layer; fill them
+            with "tmxcli copy", "set" or "paint". <position> 0 adds in front of the first, and the map's width or height adds after the last.
+            Objects that cross the place stay, and are named.
             {{Output}}
             """,
             "tmxcli insert Level1Map.tmx Level1Map.tmx --columns 16 --at 60"),
@@ -386,16 +382,12 @@ static class Help
             "tmxcli map-tileset Level1.tmx Level1.tmx --add Cave.tsx"),
         new("new-map",
             "Make an empty map with the layers and tilesets of another map, or from scratch",
-            "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--keep-layer <name>]... [--keep-border | --keep-side <sides>] [--tileset <set.tsx>]...",
+            "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--keep-layer <name>]... [--tileset <set.tsx>]...",
             """
             Takes the other map's settings, properties, tilesets, layers and object groups, without any tiles or objects. <out.tmx> must be new.
             --size w,h             In cells. The other map's size by default.
-            --keep-layer <name>    Take this layer's tiles over too, such as a background. Repeat for more.
-            --keep-border          Take over the walls, floor and ceiling along the edges, on all layers: from each edge through the first
-                                   rows or columns that are solid nearly all along.
-                                   What is kept is made longer or shorter in the middle to fit --size, as "tmxcli insert" does.
-            --keep-side <sides>    Like --keep-border for some of left, right, top and bottom, separated by commas. Leave bottom out to paint a floor
-                                   of another shape.
+            --keep-layer <name>    Take this layer's tiles over too, such as a background. With another --size its top left part stays, and new
+                                   cells are empty. Repeat for more.
             --tileset <set.tsx>    Also use this tileset. Repeat for more. Its tiles must be the size of the map's cells.
             For a game that has no map yet, give --size, --tileset and one or more --layer <name>, back to front, instead of --like.
             """,

@@ -29,11 +29,7 @@ static class ResizeCommand
             foreach (var layer in map.Layers)
             {
                 SetSize(layer.Element, MapEditor.LayerOrder);
-                var gids = new uint[width * height];
-                for (var y = kept.Top; y < kept.Bottom; y++)
-                    for (var x = kept.Left; x < kept.Right; x++)
-                        gids[(y + offsetY) * width + x + offsetX] = layer.Gids[y * map.Width + x];
-                editor.WriteCells(layer, gids, width);
+                editor.WriteCells(layer, CellList.Resized(layer.Gids, map.Width, width, height, offsetX, offsetY), width);
             }
             foreach (var group in cutObjects.GroupBy(o => o.Group)) editor.RemoveChildren(group.Key, [.. group.Select(o => o.Element)]);
             foreach (var o in map.Objects.Except(cutObjects)) editor.MoveObject(o, offsetX * map.TileWidth, offsetY * map.TileHeight);

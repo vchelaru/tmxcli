@@ -6,14 +6,14 @@ static class NewMapCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("new-map", argv, 1, Options, Switches);
+        var args = new Arguments("new-map", argv, 1, Options, "");
         var output = args.Positional[0];
         var (map, result) = Make(args, output);
         File.WriteAllBytes(output, Encoding.Latin1.GetBytes(map.Source));
         return result;
     }
 
-    public const string Options = "like size tileset layer keep-layer keep-side", Switches = "keep-border";
+    public const string Options = "like size tileset layer keep-layer";
 
     /// <returns>The new map and what to print. Nothing is saved.</returns>
     public static (TmxMap Map, string Output) Make(Arguments args, string output)
@@ -24,7 +24,7 @@ static class NewMapCommand
         if (size is { } s && (s.Width < 1 || s.Height < 1)) throw new CliError("--size needs a width and height of at least 1");
         var tilesets = (args.GetAll("tileset") ?? []).Select(t => new TsxFile(t)).ToArray();
         var kept = "";
-        if (!args.Has("like") && (args.Has("keep-layer") || args.Has("keep-border") || args.Has("keep-side"))) throw new CliError("--keep-layer, --keep-border and --keep-side take something over from the map that --like names");
+        if (!args.Has("like") && args.Has("keep-layer")) throw new CliError("--keep-layer takes something over from the map that --like names");
         var map = new TmxMap(output, args.Get("like") is { } like ? Emptied(new TmxMap(like)) : Blank());
 
         foreach (var tileset in tilesets)
@@ -41,22 +41,15 @@ static class NewMapCommand
         string Emptied(TmxMap source)
         {
             if (args.Has("layer")) throw new CliError("--layer is for a map without --like, which already gives the layers; change them with \"tmxcli layer\"");
-            if (args.Has("keep-border") && args.Has("keep-side")) throw new CliError("--keep-border keeps all sides; give --keep-side alone for some of them");
-            if (args.Has("keep-layer") || args.Has("keep-border") || args.Has("keep-side"))
-            {
-                var frame = new Frame(source, args.GetAll("keep-layer") ?? [], args.Has("keep-border") ? Sides.Left | Sides.Right | Sides.Top | Sides.Bottom : PaintCommand.SidesOf(args, "keep-side"));
-                var cleared = new MapEditor(source);
-                foreach (var layer in source.Layers) cleared.SetCells(layer, frame.Kept(layer));
-                foreach (var group in source.Groups) cleared.RemoveChildren(group, [.. group.All("object")]);
-                (source, kept) = frame.Fit(new(source.File, cleared.Apply()), size?.Width ?? source.Width, size?.Height ?? source.Height);
-            }
             var editor = new MapEditor(source);
             var (width, height) = size ?? (source.Width, source.Height);
+            Layer[] whole = [.. (args.GetAll("keep-layer") ?? []).Distinct().Select(source.FindLayer)];
+            if (whole.Length > 0) kept = $"kept: {string.Join(", ", whole.Select(l => Text.Quote(l.Name) + (l.Gids.Where((g, i) => g != 0 && (i % source.Width >= width || i / source.Width >= height)).Count() is > 0 and var cut ? $" without {cut} cells that are outside of the new size" : "")))}";
             SetSize(source.Element, MapEditor.MapOrder);
             foreach (var layer in source.Layers)
             {
                 SetSize(layer.Element, MapEditor.LayerOrder);
-                if (kept == "") editor.WriteCells(layer, new uint[width * height], width);
+                editor.WriteCells(layer, whole.Contains(layer) ? CellList.Resized(layer.Gids, source.Width, width, height, 0, 0) : new uint[width * height], width);
             }
             foreach (var group in source.Groups) editor.RemoveChildren(group, [.. group.All("object")]);
             if (source.Element["nextobjectid"] != null) editor.SetAttribute(source.Element, "nextobjectid", "1", MapEditor.MapOrder);

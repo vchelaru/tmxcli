@@ -54,6 +54,15 @@ enum Sides { None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8 }
 /// <summary>Prints lists of cell indexes.</summary>
 static class CellList
 {
+    /// <summary>A layer's cells moved onto a map of another size. What falls outside of it is gone, and the rest of it is empty.</summary>
+    public static uint[] Resized(uint[] gids, int oldWidth, int width, int height, int offsetX, int offsetY)
+    {
+        var resized = new uint[width * height];
+        for (var i = 0; i < gids.Length; i++)
+            if ((i % oldWidth + offsetX, i / oldWidth + offsetY) is var (x, y) && x >= 0 && y >= 0 && x < width && y < height) resized[y * width + x] = gids[i];
+        return resized;
+    }
+
     public static CellBox Bounds(int mapWidth, List<int> cells) => new(
         cells.Min(i => i % mapWidth), cells.Min(i => i / mapWidth), cells.Max(i => i % mapWidth) + 1, cells.Max(i => i / mapWidth) + 1);
 

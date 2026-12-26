@@ -18,7 +18,7 @@ static class BatchCommand
         if (start >= 0 && Text.SplitWords(lines[start].Trim()) is ["new-map", .. var options])
         {
             if (args.Positional.Count == 2) throw new CliError("a batch that starts with new-map takes only the path of the new map");
-            (map, var made) = InLine(start, () => NewMapCommand.Make(new Arguments("new-map", options, 0, NewMapCommand.Options, NewMapCommand.Switches), output));
+            (map, var made) = InLine(start, () => NewMapCommand.Make(new Arguments("new-map", options, 0, NewMapCommand.Options, ""), output));
             results.Add($"line {start + 1}: {made.Replace("\n", "\n  ")}");
             start++;
         }
