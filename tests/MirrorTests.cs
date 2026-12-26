@@ -110,10 +110,26 @@ public class MirrorTests : LetterMaps
         Assert.Contains($"\n{Id('3')} Dirt/H=under:{Id('y')}\n", Cli.Run("tileset", FileOf(set)) + "\n");
         // Slopes share all their tiles.
         Assert.Contains("slopes that share a tile share all of them", Assert.Throws<CliError>(() => Terrain(FileOf(set), "2/H=under:y")).Message);
+        Assert.Contains("slopes that share a tile share all of them", Assert.Throws<CliError>(() => Terrain(FileOf(set), "4/H=under:w")).Message);
         // Upside down.
         Assert.Contains($"\n{Id('4')}/V under {Id('z')}\n", Terrain(FileOf(set), "4/V=under:z"));
         Assert.Contains($"\n{Id('4')} Dirt/V=under:{Id('z')}\n", Cli.Run("tileset", FileOf(set)) + "\n");
         Assert.Contains($"  slope: {string.Join(",", "wxyz".Select(Id))}\n", Cli.Run("terrain", FileOf(set)));
+    }
+
+    [Fact]
+    public void AMirroredTileCanBeTakenFromASlope()
+    {
+        var set = Tileset("w=slope x=slope z=slope e=fill b=top");
+        string Slope(char slope) => Regex.Match(Bytes(FileOf(set)), $"tileid=\"{Id(slope)}\"[^>]*").Value;
+        var alone = Slope('z');
+        Terrain(FileOf(set), "2=under:w 2/H=under:x,z");
+        Assert.NotEqual(alone, Slope('z'));
+        // Another tile has to go the same way under each of them.
+        Assert.Contains("are mirrored in another way", Assert.Throws<CliError>(() => Terrain(FileOf(set), "3=under:w,x,z")).Message);
+        Terrain(FileOf(set), "2/H=under:x");
+        Assert.Equal(alone, Slope('z'));
+        Assert.Contains($"\n{Id('2')} Dirt=under:{Id('w')} Dirt/H=under:{Id('x')}\n", Cli.Run("tileset", FileOf(set)) + "\n");
     }
 
     [Fact]
@@ -127,10 +143,10 @@ public class MirrorTests : LetterMaps
         Assert.Equal("...../.wbwH./b2e2Hb/eeeee", Paint(map, "--terrain Dirt --at 1,1 --draw /#\\"));
     }
 
-    /// <summary>A block at 12,1 and 12,2 made of q and, below it, q upside down, which has nothing below it.</summary>
-    static void AddMirrored(string map, bool isSolid)
+    /// <summary>A block at 12,1 and 12,2 made of a tile and, below it, q upside down, which has the ground around it below it.</summary>
+    static void AddMirrored(string map, bool isSolid, char top = 'p')
     {
-        Cli.Run("set", map, map, "--layer", "Art", "--at", "12,1", "--tile", $"{Land}:{Id('q')}");
+        Cli.Run("set", map, map, "--layer", "Art", "--at", "12,1", "--tile", $"{Land}:{Id(top)}");
         Cli.Run("set", map, map, "--layer", "Art", "--at", "12,2", "--tile", $"{Land}:{Id('q')}", "--flip", "V");
         if (isSolid) Cli.Run("set", map, map, "--layer", "Coll", "--box", "12,1,1,2", "--tile", $"{Land}:{Id('X')}");
     }
@@ -146,8 +162,21 @@ public class MirrorTests : LetterMaps
         AddMirrored(map, isSolid: false);
         Assert.Contains("  bottom\n", Error("paint", map, overhang));
         AddMirrored(map, isSolid: true);
-        Assert.Equal(".......deef.../.abbc..aVbVef.q./.deef....df.qV./.deef....df...", Paint(map, overhang));
+        Assert.Equal(".......deef.../.abbc..aVbVef.p./.deef....df.qV./.deef....df...", Paint(map, overhang));
         Assert.Contains($"no plain tile fits here, so these got mirrored ones, as the map has {Land}:{Id('q')}/V at 12,2:\n  {Land}:{Id('a')}/V for bottom-left\n    1: 7\n  {Land}:{Id('b')}/V for bottom\n    1: 8", output);
+
+        // On a layer without gaps, q has to be there the right way up too.
+        map = Map(("Art", "kkkkkkkkkkkkkk/kabbckkkkkkkkk/kdeefkkkkkkkkk/kdeefkkkkkkkkk"), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........."));
+        AddMirrored(map, isSolid: true);
+        Assert.Contains("  bottom\n", Error("paint", map, overhang));
+        AddMirrored(map, isSolid: true, top: 'q');
+        Assert.Contains("/kabbckkaVbVefk", Paint(map, overhang));
+
+        // A plain tile from somewhere else in the map is better.
+        map = Map(("Art", "............../.abbc........./.deef........./.deef.abbc..../.deef.ghhi..../.deef........./.deef........."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX.XXXX..../.XXXX.XXXX..../.XXXX........./.XXXX........."));
+        AddMirrored(map, isSolid: true);
+        Assert.Contains("ghh", Paint(map, "--like 0,0,6,7 --layer Art --at 7,0 --draw ####|####|..##"));
+        Assert.DoesNotContain("mirrored", output);
     }
 
     [Fact]
@@ -163,6 +192,11 @@ public class MirrorTests : LetterMaps
         Assert.DoesNotContain("they may not look like an edge here", output);
         // On ground they stay.
         Assert.Contains("/.deef..deef", Paint(map, "--like 0,0,6,4 --box 7,2,4,2"));
+        Assert.DoesNotContain("mirrored", output);
+        // So does one whose side is in the open where only ground was: a from above has the same side.
+        map = Map(("Art", "............../.abbc........./kdeef........./kdeef........./kkkkkkkkkkkkkk"), ("Coll", "............../.XXXX........./XXXXX........./XXXXX........./XXXXXXXXXXXXXX"));
+        AddMirrored(map, isSolid: true);
+        Assert.Contains("/kdeef..deef", Paint(map, "--like 1,0,5,4 --box 7,2,4,2"));
         Assert.DoesNotContain("mirrored", output);
     }
 }

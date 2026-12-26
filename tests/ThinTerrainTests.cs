@@ -52,6 +52,8 @@ public class ThinTerrainTests
         Assert.Contains("\n    3: 5-6\n    4: 5-6\n", Paint(MapOf(Grass), "4,3", ".##.|.##.|####|####|####"));
         // Three rows have a row of plain sand, whose first and last columns are edges too.
         Assert.DoesNotContain(Note, Paint(MapOf(Grass), "3,4", "########|########|########"));
+        // A single cell of it is only the tip of the patch.
+        Assert.DoesNotContain(Note, Paint(MapOf(Grass), "3,4", ".####.|######|######|.####."));
     }
 
     [Fact]

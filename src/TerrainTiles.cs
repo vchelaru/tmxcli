@@ -110,7 +110,7 @@ class TerrainTiles
     /// <summary>Mirrored tiles for a role that the example shows with an edge only against other tiles, when they have there the edge that the opposite side has in the open.</summary>
     /// <param name="side">The side, as a direction of the wangid.</param>
     public IReadOnlyList<TileChoice> InTheOpen(TerrainRole role, int side) => mirrored.GetValueOrDefault(role, []) is var found && found.Count > 0
-        && !inAir.Contains((role, side)) && !flat.GetValueOrDefault(role, []).All(c => tilesInAir.Contains((c.Gid, side)))
+        && !flat.GetValueOrDefault(role, []).Any(c => tilesInAir.Contains((c.Gid, side)))
         && Gid.Mirrored.Any(f => found.Any(c => Gid.FlipsOf(c.Gid) == f) && MirroredSide(side, f) != side && inAir.Contains((role.Flip(f), MirroredSide(side, f)))) ? found : [];
 
     static int MirroredSide(int side, uint flips) => ((flips & Gid.H) != 0, (flips & Gid.V) != 0) switch { (true, true) => (side + 4) % 8, (true, false) => (8 - side) % 8, (false, true) => (12 - side) % 8, _ => side };

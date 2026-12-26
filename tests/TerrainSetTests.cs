@@ -223,13 +223,16 @@ public class TerrainSetTests
     /// <summary>Tiles of 16x16: a slope up of moss on earth and the tile under it, the same down, earth, earth with moss at the top, and tile 1 with moss at its far side and at its bottom.</summary>
     /// <param name="scale">How many times 16 pixels a tile is.</param>
     /// <param name="band">How deep the moss is, in pixels.</param>
-    static string Hills(int scale = 1, int band = 8, uint moss = Moss, uint earth = Earth)
+    /// <param name="hasTwo">Whether 5 looks as 1 does, and 3 is a pixel off.</param>
+    static string Hills(int scale = 1, int band = 8, uint moss = Moss, uint earth = Earth, bool hasTwo = false)
     {
         var size = 16 * scale;
         var file = NewSmallPath(".tsx");
         Cli.Run("new-tileset", Png(8 * size, size, (px, y) =>
         {
             var (tile, x) = (px / size, px % size);
+            if (hasTwo && tile == 5) tile = 1;
+            if (hasTwo && (tile, x, y) == (3, 0, 0)) return earth;
             var deep = tile switch { 0 => x + y - size + 1, 1 or 6 or 7 => x + y + 1, 2 => y - x, 3 => y + size - x, 5 => y, _ => 99 };
             return deep < 0 ? 0 : deep < band || (tile == 6 && x > size - 4) || (tile == 7 && y > size - 4) ? moss : earth;
         }), file, "--tile-size", $"{size},{size}", "--name", "h");
@@ -324,7 +327,13 @@ public class TerrainSetTests
         found = Run("terrain", file, "--name", "Moss", "--find-under").Output;
         Assert.Contains("\n1 kept under 0; 1/H kept under 2, since no other tile fits better", found);
         Assert.Equal(text, Bytes(file));
-        // A plain tile goes first.
+        // All that look alike go the same way.
+        file = Hills(hasTwo: true);
+        found = Run("terrain", file, "--name", "Moss", "--id", "0", "--id", "1", "--id", "2", "--id", "5", "--id", "4", "--fill", "4").Output;
+        foreach (var under in new[] { "1 under 0", "5 under 0", "1/H under 2", "5/H under 2" }) Assert.Contains($"\n{under} ", found);
+        // A plain tile goes first, unless a mirrored one is clearly better.
+        file = Hills(hasTwo: true);
+        Assert.DoesNotContain("<transformations", Run("terrain", file, "--name", "Moss", "--box", "0,0,5,1", "--fill", "4").Text);
         file = Hills();
         Assert.DoesNotContain("<transformations", Run("terrain", file, "--name", "Moss", "--box", "0,0,7,1", "--fill", "4").Text);
     }
@@ -396,6 +405,7 @@ public class TerrainSetTests
         var said = Cli.Run("tileset", file);
         Assert.Contains($"\nslope {off}", said);
         Assert.EndsWith($" --id 0 --polygon \"0,16 16,0 16,16\"", said);
+        Assert.EndsWith($" --id 0 --polygon \"0,16 16,0 16,16\"", Cli.Run("tileset", file, "--id", "0"));
         Assert.DoesNotContain("pixels off", Cli.Run("tileset", file, "--id", "2"));
         var map = NewSmallPath();
         Cli.Run("new-map", map, "--size", "6,4", "--tileset", file, "--layer", "A");
@@ -406,6 +416,10 @@ public class TerrainSetTests
         Cli.Run([.. Text.SplitWords(Assert.Single(said.Split('\n'), l => l.Contains("correct it with")).Split(": tmxcli ")[1])]);
         Assert.DoesNotContain("pixels off", Cli.Run("tileset", file));
         Assert.Contains("shape=\"0,16 16,0 16,16\"", Cli.Run("tileset", file, "--id", "0"));
+        // Of two that don't meet each other only one moves.
+        Run("tile", file, "--id", "0", "--polygon", "0,16 16,8 16,16");
+        Run("tile", file, "--id", "5", "--polygon", "0,9 16,0 16,16 0,16");
+        Assert.Single(Cli.Run("tileset", file).Split('\n'), l => l.Contains("correct it with"));
     }
 
     [Fact]
