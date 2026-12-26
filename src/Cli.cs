@@ -31,7 +31,6 @@ static class Cli
         ["tile"] = TileCommand.Run,
         ["terrain"] = TerrainCommand.Run,
         ["diff"] = DiffCommand.Run,
-        ["check"] = CheckCommand.Run,
     };
 
     /// <summary>Runs one command and returns what it prints.</summary>

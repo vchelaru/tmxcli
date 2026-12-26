@@ -188,18 +188,6 @@ public class BlockTests : LetterMaps
     public void RefusesACutWithoutTerrain() =>
         Assert.Contains("no layer has terrain in or beside 6,0,2,1. Pass --to-layer <name>, the layer to cut. Layers with tiles in the box: none", Error("cut", Map(Hill), "--like 1,1,3,3 --box 6,0,2,1"));
 
-    [Fact]
-    public void CheckListsWhereArtAndCollisionDisagree()
-    {
-        // A one-way platform of the ground's inside tile e, an invisible wall at the right, and k as decoration.
-        const string art = "k.abc...../..eee...../bbbbbbbbbb/eeeeeeeeee", back = "~~~~~~~~~~/~~~~~~~~~~/~~~~~~~~~~/~~~~~~~~~~";
-        const string solid = "..JJJ....X/.........X/XXXXXXXXXX/XXXXXXXXXX";
-        string Check(string collision) => Cli.Run("check", Map(("Back", back), ("Art", art), ("Collision", collision)));
-        Assert.StartsWith("collision without terrain: 2 cells\n  0: 9\n  1: 9\ncollision rule: ", Check(solid));
-        Assert.StartsWith($"terrain without collision: 2 cells\n Art {Land}:4 x2\n  3: 6-7\ncollision rule: ", Check("..JJJ...../........../XXXXXXXXXX/XXXXXX..XX"));
-        Assert.StartsWith("art and collision agree\n", Check(solid.Replace(".X/", "../")));
-    }
-
     // A solid hill on its own layer that stands in the ground.
     static readonly (string, string)[] Hill =
     [

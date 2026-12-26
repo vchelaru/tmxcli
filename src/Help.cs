@@ -531,26 +531,6 @@ static class Help
             {{Coords}}
             """,
             "tmxcli diff old.tmx Level1Map.tmx"),
-        new("check",
-            "List the cells where terrain art and collision disagree, such as an invisible wall or ground you fall through",
-            "tmxcli check <map.tmx> [--against <old.tmx>] [--box x,y,w,h] [--engine frb1|frb2] [--type <type>]...",
-            $$"""
-            Learns from the map which tiles are terrain: those that have collision in at least 80% of the cells where they are seen. Tiles
-            that have it in at most 20% are scenery, such as backgrounds and decoration. Lists three kinds of cells:
-              terrain without collision   A terrain tile is seen, but nothing collides. The inside of a platform with only one-way
-                                          collision on top is left out.
-              collision without terrain   Something collides, but there is only scenery or nothing to see.
-              <type> inside terrain       A type that the map otherwise has only at the top of terrain, such as one-way collision, is below cells
-                                          of a platform that have none.
-            --against <old.tmx>  List only what is new since that version of the map, such as the file from before an edit. Columns and rows
-                                 that were inserted or cut off since are matched first. New cells that continue what was listed before
-                                 beside them are left out.
-            Not every cell listed is a mistake: levels often have an invisible wall at the border. A tile that is wrong nearly everywhere can't be found this way, nor can one that the map mixes. Layers with parallax and
-            hidden layers don't count as seen.
-            --engine, --type  How collision is made and which types to add, as in "tmxcli render".
-            {{Coords}}
-            """,
-            "tmxcli check Level1Map.tmx"),
     ];
 
     public static CommandHelp? Find(string command) => Commands.FirstOrDefault(c => c.Name == command);
