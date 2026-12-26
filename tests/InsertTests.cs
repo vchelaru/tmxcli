@@ -56,6 +56,21 @@ public class InsertTests : LetterMaps
     }
 
     [Fact]
+    public void WhatIsCommonAFewCellsAwayIsNotPutIntoARoad()
+    {
+        // The road ab has some odd tiles beside the place, and grass k starts five cells after it.
+        const string Before = "ababababacabcbad", After = "abaeakkkkkkkkkkk";
+        // In the other rows only what is after the place can go on.
+        const string Mixed = "kabcdefghikqpst~", Sand = "zzzzzzzzzzzzzzzz";
+        Edit("insert", Map(("Ground", $"{Before}{After}/{Mixed}{Sand}/{Mixed}{Sand}")), "--columns 4 --at 16");
+        Assert.Equal($"{Before}abab{After}/{Mixed}zzzz{Sand}/{Mixed}zzzz{Sand}", Rows(edited, "Ground"));
+        // Neither side goes on here, which the first lines say. They aren't among those that only lack something.
+        Edit("insert", Map(("Ground", "kabcdefghikqpstk" )), "--columns 9 --at 8");
+        Assert.StartsWith("couldn't continue these", output.Split('\n')[1]);
+        Assert.DoesNotContain("lack", output);
+    }
+
+    [Fact]
     public void KeepsOddTilesOutOfTheNewGround()
     {
         Edit("insert", Map(("Ground", "kkkskkktkkkukkkk")), "--columns 3 --at 4");

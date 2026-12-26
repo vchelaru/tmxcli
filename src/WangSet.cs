@@ -64,6 +64,9 @@ class TerrainEditor(TsxFile original, string terrain)
 
     public WangSet? Set(bool slopes) => WangSet.AllOf(File).FirstOrDefault(s => s.Name == (slopes ? WangSet.SlopesOf(terrain) : terrain));
 
+    /// <summary>What else changed.</summary>
+    public List<string> Notes { get; } = [];
+
     public string? RoleOf(uint id) => new[] { Set(false), Set(true) }.OfType<WangSet>().FirstOrDefault(s => s.Tiles.ContainsKey(id))?.Describe(id);
 
     public void Put(uint id, TerrainRole role) => Place(id, slopes: false, role.WangId(1));
@@ -85,10 +88,20 @@ class TerrainEditor(TsxFile original, string terrain)
         var set = Set(true);
         foreach (var slope in slopes)
             if (set?.Tiles.ContainsKey(slope) != true || set.Tiles[slope][WangSet.Top] > 1) throw new CliError($"tile {slope} isn't a slope of {Text.Quote(terrain)} yet; add --role {slope}=slope before --role {id}=under:{slope}");
-        var joint = slopes.Select(s => set!.Tiles[s][WangSet.Bottom]).Where(c => c > 1).Distinct().ToArray();
-        if (joint.Length > 1) throw new CliError($"the slopes {string.Join(",", slopes)} have different tiles under them already; give tile {id} to one of them at a time");
-        var color = joint.Length == 1 ? joint[0] : set!.Colors.Length + 1;
-        if (joint.Length == 0) AddColor(set!, $"under {slopes[0]}", color);
+        // Slopes with the same color have all their tiles in common. One that no other tile has says nothing.
+        var joint = slopes.Select(s => set!.Tiles[s][WangSet.Bottom]).Where(c => c > 1 && OthersUnder(c).Length > 0).Distinct().ToArray();
+        if (joint.Length > 1) throw new CliError($"the slopes {string.Join(",", slopes)} have different tiles under them already, {string.Join(" and ", joint.Select(c => string.Join(",", OthersUnder(c))))}, and one tile can only be under slopes that share all of theirs; give tile {id} to one of them, or take the others out with --remove first");
+        var color = joint.Length == 1 ? joint[0] : slopes.Select(s => set!.Tiles[s][WangSet.Bottom]).FirstOrDefault(c => c > 1, set!.Colors.Length + 1);
+        uint[] apart = [.. SlopesOver(color).Except(slopes)];
+        if (apart.Length > 0)
+        {
+            foreach (var other in OthersUnder(color)) Notes.Add($"{other} is now only under {string.Join(",", apart)}, since {string.Join(",", slopes)} {(slopes.Length == 1 ? "has" : "have")} {id} there");
+            // The color was named after its first slope, which may be one of those that leave.
+            if (set!.Element.All("wangcolor").ElementAt(color - 1) is var old && slopes.Any(s => old["name"] == $"under {s}")) Apply(editor => editor.SetAttribute(old, "name", $"under {apart[0]}", "name"));
+            set = Set(true);
+            color = set!.Colors.Length + 1;
+        }
+        if (color > set!.Colors.Length) AddColor(set, $"under {slopes[0]}", color);
         foreach (var slope in slopes)
         {
             var wangId = (int[])Set(true)!.Tiles[slope].Clone();
@@ -98,7 +111,11 @@ class TerrainEditor(TsxFile original, string terrain)
         // Its top corners continue the slope's bottom corners.
         var above = Set(true)!.Tiles[slopes[0]];
         Place(id, slopes: true, [color, above[3], 1, 1, 1, 1, 1, above[5]]);
+
+        uint[] OthersUnder(int color) => [.. Set(true)!.Tiles.Where(t => t.Value[WangSet.Top] == color && t.Key != id).Select(t => t.Key)];
     }
+
+    uint[] SlopesOver(int color) => [.. Set(true)!.Tiles.Where(t => t.Value[WangSet.Bottom] == color && color > 1).Select(t => t.Key)];
 
     public bool Remove(uint id) => RemoveFrom(id, false) | RemoveFrom(id, true);
 

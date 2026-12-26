@@ -321,6 +321,16 @@ public class PaintTests : LetterMaps
     }
 
     [Fact]
+    public void OneWayCollisionIsOnlyAtTheTop()
+    {
+        // The ledge behind the hill has its collision in the hill's inner corner.
+        const string Hill = "................./...abc.........../...def.........../.absef.........../.ghhhi.........../.................", Hidden = "................./...JJJ.........../................./.JJJ............./................./.................";
+        var map = Map(("Back", "................./................./................./.qqq............./................./................."), ("Art", Hill), ("Coll", Hidden));
+        Assert.Equal("................./...abc......abc../...def......def../.absef..abbbsef../.ghhhi..ghhhhhi../.................", Paint(map, "--like 0,0,7,6 --layer Art --at 8,1 --draw ....###|....###|#######|#######"));
+        Assert.Equal("................./...JJJ......JJJ../................./.JJJ....JJJJ...../................./.................", Rows(edited, "Coll"));
+    }
+
+    [Fact]
     public void PlainTilesInAnyOrderAreOneTerrain()
     {
         // The inside has 5 and e. 5 is also at the top once, since the map is untidy there, and that is no edge.

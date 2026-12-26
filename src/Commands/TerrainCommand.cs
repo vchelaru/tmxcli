@@ -31,6 +31,7 @@ static class TerrainCommand
                 else editor.Put(id, TerrainRole.Parse(role));
                 output.Add($"{id} {editor.RoleOf(id)}");
             }
+        output.AddRange(editor.Notes);
         editor.Save(args.Positional[1]);
 
         var roles = editor.Set(false)?.Tiles.Values.Select(w => TerrainRole.Of(w, 1)).ToHashSet() ?? [];

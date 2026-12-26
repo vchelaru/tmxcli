@@ -55,6 +55,22 @@ class Terrain
         return above >= 0 && layer.Gids[above] != 0 && Types[above] != MainType;
     }
 
+    /// <summary>
+    /// The cells inside terrain that have a kind of collision which the map otherwise has only at the top of terrain, such as one-way. That
+    /// is where no layer's art begins, and it isn't the map's usual collision.
+    /// </summary>
+    public IReadOnlyList<int> TopKindInside()
+    {
+        var found = new List<int>();
+        foreach (var kind in Enumerable.Range(0, Types.Length).Where(i => Types[i] != "" && Types[i] != MainType && ArtAt(i).Length > 0).GroupBy(i => Types[i]))
+            if (kind.Where(IsInside).ToArray() is { Length: > 0 } inside && inside.Length * 4 <= kind.Count()) found.AddRange(inside);
+        found.Sort();
+        return found;
+
+        Layer[] ArtAt(int cell) => [.. ArtLayers.Where(l => l.Gids[cell] != 0 && !IsScenery(l, l.Gids[cell]))];
+        bool IsInside(int cell) => cell >= map.Width && ArtAt(cell).All(l => l.Gids[cell - map.Width] is not 0 and var above && !IsScenery(l, above));
+    }
+
     /// <summary>The map's most common collision, which is that of its ground and walls.</summary>
     string MainType => field ??= Types.Where(t => t != "").GroupBy(t => t).MaxBy(g => g.Count())?.Key ?? "";
 }

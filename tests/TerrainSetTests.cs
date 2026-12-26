@@ -192,6 +192,15 @@ public class TerrainSetTests
         Assert.Contains("8 shape=\"0,0 12,4 12,8 0,8\" Moss=slope", Cli.Run("tileset", file));
         Assert.Contains("\n4 Moss=under:8,9", Cli.Run("tileset", file));
 
+        // Slopes that get different tiles are kept apart, and the output says what that changes.
+        (text, output) = Run("terrain", file, "--name", "Moss", "--role", "0=under:8");
+        Assert.Contains("\n0 under 8\n4 is now only under 9, since 8 has 0 there", output);
+        Assert.Contains("\n4 Moss=under:9\n", Cli.Run("tileset", file) + "\n");
+        Assert.Contains("name=\"under 8\"", text);
+        Assert.Contains("name=\"under 9\"", text);
+        Assert.Contains("the slopes 8,9 have different tiles under them already, 0 and 4", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss", "--role", "1=under:8,9")).Message);
+        Assert.Contains("\n4 under 8,9", Run("terrain", file, "--name", "Moss", "--remove", "0", "--role", "4=under:8,9").Output);
+
         // A tile is in one of the two sets only.
         Assert.Single(Run("terrain", file, "--name", "Moss", "--role", "4=left").Text.Split('\n'), l => l.Contains("tileid=\"4\""));
     }
