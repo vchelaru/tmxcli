@@ -24,5 +24,5 @@ It is a general Tiled tool, with some support for FlatRedBall games: `render --g
 - `object` can't rotate objects or edit ones that come from a template.
 - `render --glue` only marks positions; it doesn't draw the items' art or read items from a base screen.
 - `--collision` covers tile layers only. FlatRedBall 2 also makes collision from objects; the output says when a map has some.
-- `block` has no inner corner tiles; it puts the plain inside tile there. Slopes and rounded shapes can't be examples.
+- `block` paints rectangles, also in the style of a patch with an irregular outline. Slopes can't be examples. `cut` needs rectangles as examples.
 - `render` draws objects only if they show a tile, ignores parallax, and refuses layers with a pixel offset.

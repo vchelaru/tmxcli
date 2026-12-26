@@ -24,6 +24,13 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
 
     public bool IsFile(string tsx) => Source != null && TsxFile.IsSame(Resolve(mapFile, Source), tsx);
 
+    /// <summary>Whether the other map, such as an older one saved in another folder, means this file: it has a copy of it, or its path leads nowhere there.</summary>
+    public bool IsCopyOf(Tileset other)
+    {
+        if (Source == null || other.Source == null || !Path.GetFileName(Source).Equals(Path.GetFileName(other.Source), StringComparison.OrdinalIgnoreCase)) return false;
+        return !File.Exists(other.Key) || (File.Exists(Key) && File.ReadAllBytes(Key).AsSpan().SequenceEqual(File.ReadAllBytes(other.Key)));
+    }
+
     static string Resolve(string fromFile, string path) => Path.GetFullPath(path, Path.GetDirectoryName(Path.GetFullPath(fromFile))!);
 
     TilesetDetails ReadDetails()

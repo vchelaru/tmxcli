@@ -35,6 +35,8 @@ class BlockExample
     public string ArtLayer { get; }
     /// <summary>Layers with something in the box that isn't part of the block.</summary>
     public string[] Unused { get; }
+    /// <summary>Whether it has collision of its own and isn't drawn on ground that goes on around it, as a hill or platform.</summary>
+    public bool IsSolidGround { get; }
     public BlockAxis Columns { get; }
     public BlockAxis Rows { get; }
     public int Width => box.Width;
@@ -57,13 +59,14 @@ class BlockExample
         else
         {
             // A background can end at a side by chance, so the layer that ends at the most sides has the art.
-            art = filled.Where(l => EndingSides(l) != 0).OrderBy(l => l.Visible).ThenBy(l => int.PopCount((int)EndingSides(l))).ThenBy(l => !IsCollision(l)).LastOrDefault();
+            art = filled.Where(l => l.MovesWithMap && EndingSides(l) != 0).OrderBy(l => l.Visible).ThenBy(l => int.PopCount((int)EndingSides(l))).ThenBy(l => !IsCollision(l)).LastOrDefault();
             // One-way collision is only in the top row. A layer that goes on past the box isn't part of the block.
             others = [.. source.Layers.Where(l => l != art && IsCollision(l) && (EndingSides(l).HasFlag(Sides.Top) || (filled.Contains(l) && EndingSides(l) != 0)))];
         }
         if (art == null)
             throw new CliError($"{source.File}: no layer has a block that fills {box}. The box must fit its outer edges exactly; \"tmxcli render --ids --box\" shows the cells");
         ArtLayer = art.Name;
+        IsSolidGround = others.Length > 0 && BlockPainter.CellsBeside(source, box).Any(c => art.Gids[c.Y * source.Width + c.X] == 0);
         Layers = [.. others.Prepend(art).Select(l => (l == art ? artLayer ?? l.Name : l.Name, CellsOf(l).Select(g => target.Convert(source, g)).ToArray()))];
         if (Layers.GroupBy(l => l.Layer).Any(g => g.Count() > 1)) throw new CliError($"--to-layer {artLayer} already gets another part of the block");
         Unused = [.. source.Layers.Where(l => l != art && !others.Contains(l) && CellsOf(l).Any(g => g != 0)).Select(l => l.Name)];
@@ -130,10 +133,12 @@ class BlockPainter
 
     uint[] Art => cells[artLayer];
 
+    public void Note(string note) => notes.Add(note);
+
     bool IsInMap(int x, int y) => x >= 0 && y >= 0 && x < map.Width && y < map.Height;
     static bool IsIn(CellBox box, int x, int y) => x >= box.Left && y >= box.Top && x < box.Right && y < box.Bottom;
     bool IsSameTerrain(uint gid) => examples.Any(e => e.HasTile(gid));
-    static IEnumerable<(int X, int Y)> CellsOf(CellBox box) => from y in Enumerable.Range(box.Top, box.Height) from x in Enumerable.Range(box.Left, box.Width) select (x, y);
+    public static IEnumerable<(int X, int Y)> CellsOf(CellBox box) => from y in Enumerable.Range(box.Top, box.Height) from x in Enumerable.Range(box.Left, box.Width) select (x, y);
 
     /// <param name="open">Sides to paint without an edge.</param>
     /// <param name="join">Whether it grows together with terrain of the same kind on its layer.</param>
@@ -204,7 +209,7 @@ class BlockPainter
         var cut = layers.Where(l => only != null ? l.Name == only : CellsOf(box).Any(c => HasTerrain(l, Index(c)))).ToArray();
         if (only != null && cut.Length == 0) cut = [map.FindLayer(only)];
         // Terrain that ends at a box that is empty already gets its edges too.
-        var beside = only != null ? cut : layers.Where(l => cut.Contains(l) || CellsBeside(box).Any(c => HasTerrain(l, Index(c)))).ToArray();
+        var beside = only != null ? cut : layers.Where(l => cut.Contains(l) || CellsBeside(map, box).Any(c => HasTerrain(l, Index(c)))).ToArray();
         if (beside.Length == 0)
             throw new CliError($"no layer has terrain in or beside {box}. Pass --to-layer <name>, the layer to cut. Layers with tiles in the box: " +
                 string.Join(", ", layers.Where(l => CellsOf(box).Any(c => l.Gids[Index(c)] != 0)).Select(l => Text.Quote(l.Name)).DefaultIfEmpty("none")));
@@ -220,7 +225,8 @@ class BlockPainter
         bool HasTerrain(Layer layer, int i) => layer.Gids[i] is not 0 and var g && (terrain.IsTerrain(layer, g) || (IsSameTerrain(g) && !terrain.IsScenery(layer, g)));
     }
 
-    IEnumerable<(int X, int Y)> CellsBeside(CellBox box) => Around.SelectMany(a => CellsOf(box).Select(c => (X: c.X + a.X, Y: c.Y + a.Y))).Where(c => !IsIn(box, c.X, c.Y) && IsInMap(c.X, c.Y));
+    public static IEnumerable<(int X, int Y)> CellsBeside(TmxMap map, CellBox box) => Around.SelectMany(a => CellsOf(box).Select(c => (X: c.X + a.X, Y: c.Y + a.Y)))
+        .Where(c => !IsIn(box, c.X, c.Y) && c.X >= 0 && c.Y >= 0 && c.X < map.Width && c.Y < map.Height);
 
     /// <summary>Changes the tiles beside a box to those with one edge more or fewer, where terrain of the same kind has come or gone.</summary>
     /// <param name="layer">The layer the art is on, if it isn't the examples'.</param>
@@ -278,7 +284,6 @@ class BlockPainter
     {
         var before = Art.ToArray();
         var block = examples[0].Layers;
-        if (under != null && (under.Width, under.Height) != (map.Width, map.Height)) throw new CliError($"{under.File} is {under.Width}x{under.Height} but the map is {map.Width}x{map.Height}");
         foreach (var (layer, tiles) in block)
         {
             var old = under?.FindLayer(layer).Gids;
@@ -292,7 +297,7 @@ class BlockPainter
         notes.Add($"{Text.Quote(artLayer)}: the cells it left are empty. A map doesn't record what a block replaced on its own layer; --under <older map> puts that back");
         // The art still there tells what collision belongs with it: the same as beside the block where all the art is the same.
         var shared = block.Skip(1).Select(l => l.Layer).ToArray();
-        var art = map.Layers.Where(l => l.Name != artLayer && !shared.Contains(l.Name) && l.Element["parallaxx"] is null or "1").Select(l => l.Gids).Append(Art).ToArray();
+        var art = map.Layers.Where(l => l.Name != artLayer && !shared.Contains(l.Name) && l.MovesWithMap).Select(l => CellsOfLayer(l.Name)).Append(Art).ToArray();
         var terrain = new Terrain(map, new Collision(map, CollisionRule.For(map.File, null).Engine, []));
         foreach (var (layer, tiles) in block.Skip(1))
         {
@@ -303,7 +308,7 @@ class BlockPainter
                 var i = Index(c);
                 var beside = new[] { -1, 1 }.Select(step => Beside(c.X, c.Y, step)).OfType<int>().Select(j => cells[layer][j]).Distinct().ToArray();
                 // Terrain that is still seen there keeps the collision it has everywhere else.
-                if (beside.Length != 1 && terrain.ArtLayers.Select(l => (Layer: l, Tile: l.Name == artLayer ? Art[i] : l.Gids[i])).LastOrDefault(t => t.Tile != 0) is ({ } top, var seen)
+                if (beside.Length != 1 && terrain.ArtLayers.Select(l => (Layer: l, Tile: CellsOfLayer(l.Name)[i])).LastOrDefault(t => t.Tile != 0) is ({ } top, var seen)
                     && terrain.IsTerrain(top, seen) && terrain.UsualOn(map.FindLayer(layer), top, seen) is not 0 and var usual) beside = [usual];
                 if (beside is [var tile]) cells[layer][i] = tile;
                 if (IsIn(next, c.X, c.Y)) continue;
@@ -325,15 +330,20 @@ class BlockPainter
 
     int Index((int X, int Y) c) => c.Y * map.Width + c.X;
 
-    string Rows(List<int> list) => string.Join("\n", CellList.Lines(map.Width, [.. list.Distinct().Order()]).Select(l => "  " + l));
+    /// <summary>The working cells of a layer, for changes beside the blocks'.</summary>
+    public uint[] CellsOfLayer(string layer) => cells.TryGetValue(layer, out var gids) ? gids : cells[layer] = [.. map.FindLayer(layer).Gids];
+
+    string Rows(List<int> list) => Rows(map, list);
+
+    public static string Rows(TmxMap map, List<int> list) => string.Join("\n", CellList.Lines(map.Width, [.. list.Distinct().Order()]).Select(l => "  " + l));
 
     /// <summary>Puts the changes in the editor and returns what to print.</summary>
     public string Save(MapEditor editor)
     {
-        var changes = cells.Select(p => $"{Text.Quote(p.Key)}: {editor.SetCells(map.FindLayer(p.Key), p.Value)} cells changed").ToArray();
+        var changes = editor.SetCells(cells);
         var from = examples.Select(e => $"block {e}: art from {Text.Quote(e.ArtLayer)}" +
             (e.Layers.Length > 1 ? $", collision from {string.Join(", ", e.Layers.Skip(1).Select(l => Text.Quote(l.Layer)))}" : ", no collision layer") +
             (e.Unused.Length > 0 ? $"; not part of it: {string.Join(", ", e.Unused.Select(Text.Quote))}" : ""));
-        return string.Join("\n", [.. changes, .. from, .. notes]);
+        return string.Join("\n", [changes, .. from, .. notes]);
     }
 }

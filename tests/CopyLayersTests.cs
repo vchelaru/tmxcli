@@ -41,7 +41,7 @@ public class CopyLayersTests
 
     [Theory]
     [InlineData("single --layer", "--layer", "A", "--layer", "B", "--to-layer", "C"), InlineData("single --layer", "--all-layers", "--to-layer", "C")]
-    [InlineData("exactly one of", "--all-layers", "--layer", "A"), InlineData("exactly one of")]
+    [InlineData("exactly one of", "--all-layers", "--layer", "A"), InlineData("--mirror needs --layer", "--mirror", "h")]
     public void RefusesOptionsThatDontGoTogether(string message, params string[] options) =>
         Assert.Contains(message, Refusal(["copy", map, output, "--box", "0,0,1,1", "--to", "0,0", .. options]));
 }

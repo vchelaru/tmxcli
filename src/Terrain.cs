@@ -18,7 +18,7 @@ class Terrain
     public Terrain(TmxMap map, Collision collision)
     {
         this.map = map;
-        ArtLayers = [.. map.Layers.Where(l => l.Visible && l.Element["parallaxx"] is null or "1" && l.Element["parallaxy"] is null or "1")];
+        ArtLayers = [.. map.Layers.Where(l => l.Visible && l.MovesWithMap)];
         Types = [.. collision.Of(map.Layers.Select(l => new CollisionLayer(l, false))).Select(shapes => string.Join(" ", shapes.Select(s => s.Type).Distinct().Order(StringComparer.Ordinal)))];
         for (var i = 0; i < Types.Length; i++)
             if (TopAt(i) is { } top && !IsInsideOfPlatform(i))

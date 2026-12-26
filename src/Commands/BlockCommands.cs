@@ -10,6 +10,7 @@ static class BlockCommands
     static string Paint(TmxMap map, Arguments args, MapEditor editor)
     {
         var box = CellBox.Parse(map, args.Require("box"));
+        if (Patches(map, args) is { } patches) return PatchPainter.Paint(map, Source(map, args), patches, box, OpenSides(args), !args.Has("no-join"), editor);
         var painter = new BlockPainter(map, Examples(map, args));
         painter.Paint(box, OpenSides(args), !args.Has("no-join"));
         return painter.Save(editor);
@@ -18,6 +19,7 @@ static class BlockCommands
     static string CutOut(TmxMap map, Arguments args, MapEditor editor)
     {
         var box = CellBox.Parse(map, args.Require("box"));
+        if (Patches(map, args) != null) throw new CliError("cut needs examples that are rectangles; a --like has a patch with an irregular outline, whose tiles only \"tmxcli block\" uses");
         var painter = new BlockPainter(map, Examples(map, args), isCut: true);
         painter.Cut(box, args.Get("to-layer"));
         return painter.Save(editor);
@@ -29,19 +31,81 @@ static class BlockCommands
         var to = args.Require("to");
         if (to.Split(',').Length == 2) to += $",{box.Width},{box.Height}";
         var next = CellBox.Parse(map, to);
-        var block = new BlockExample(map, box, map, args.GetAll("layer")?.ToArray(), null);
-        var painter = new BlockPainter(map, [block, .. args.Has("like") ? Examples(map, args, block.Layers[0].Layer) : []]);
-        painter.TakeAway(box, args.Get("under") is { } under ? new TmxMap(under) : null, next);
+        var only = args.GetAll("layer")?.ToArray();
+        var under = args.Get("under") is { } older ? new TmxMap(older) : null;
+        if (under != null && (under.Width, under.Height) != (map.Width, map.Height)) throw new CliError($"{under.File} is {under.Width}x{under.Height} but the map is {map.Width}x{map.Height}");
+
+        var isResized = (next.Width, next.Height) != (box.Width, box.Height);
+        BlockExample? block;
+        try { block = new BlockExample(map, box, map, only, null); }
+        // Not a block of terrain, but maybe another kind of thing.
+        catch (CliError) when (!isResized && !args.Has("like") && !args.Has("open") && !args.Has("no-join")) { block = null; }
+        catch (CliError) when (PatchExample.Find(map, box, map, null, null) != null) { throw Irregular(); }
+        if (block is not { IsSolidGround: true } && !isResized && !args.Has("like") && !args.Has("open") && !args.Has("no-join")) return MoveThing();
+
+        if (args.Has("like") && Patches(map, args) != null || PatchExample.Find(map, box, map, block!.ArtLayer, null) != null)
+            throw Irregular();
+        var painter = new BlockPainter(map, [block!, .. args.Has("like") ? Examples(map, args, block!.Layers[0].Layer) : []]);
+        // What else stands in the box, such as a sign or an enemy, goes along.
+        var rest = new Thing(map, box, null, [.. block!.Layers.Select(l => l.Layer)], refuse: false);
+        var goesAlong = !isResized && only == null && !rest.IsEmpty;
+        if (goesAlong) rest.TakeAway(painter.CellsOfLayer, under).ToList().ForEach(painter.Note);
+        painter.TakeAway(box, under, next);
         painter.Paint(next, OpenSides(args), !args.Has("no-join"));
-        var objects = map.Objects.Where(o => o.Bounds is var (left, top, right, bottom) && right > box.Left * map.TileWidth && left < box.Right * map.TileWidth
-            && bottom >= box.Top * map.TileHeight && top < box.Bottom * map.TileHeight).Select(o => $"{o.Id}").ToArray();
-        return painter.Save(editor) + (objects.Length == 0 ? "" : $"\nobjects on or in the old place were not moved: {string.Join(", ", objects)}");
+        if (rest.IsEmpty) return painter.Save(editor);
+        if (!goesAlong)
+            return painter.Save(editor) + $"\nalso in the box, but not moved{(isResized ? " because the size changes" : "")}: {rest.Contents}";
+        rest.Put(map, painter.CellsOfLayer, next.Left, next.Top).ToList().ForEach(painter.Note);
+        MoveObjects(rest);
+        return string.Join("\n", [painter.Save(editor), .. rest.Describe()]);
+
+        string MoveThing()
+        {
+            var thing = new Thing(map, box, only, [], refuse: true);
+            if (thing.IsEmpty) throw new CliError($"nothing stands out from the ground in {box}");
+            var cells = new Dictionary<string, uint[]>();
+            var guessed = thing.TakeAway(CellsOf, under);
+            if (under == null) thing.PutCollisionBack(CellsOf);
+            string[] notes = [.. guessed, .. thing.Put(map, CellsOf, next.Left, next.Top)];
+            MoveObjects(thing);
+            return string.Join("\n", [editor.SetCells(cells), .. thing.Describe(), .. notes]);
+
+            uint[] CellsOf(string name) => cells.TryGetValue(name, out var gids) ? gids : cells[name] = [.. map.FindLayer(name).Gids];
+        }
+
+        static CliError Irregular() => new("a patch with an irregular outline keeps its size and shape when it moves: pass only --box and --to x,y. For another size, move it away and paint a new one with \"tmxcli block\"");
+
+        void MoveObjects(Thing thing)
+        {
+            foreach (var o in thing.Objects) editor.MoveObject(o, (next.Left - box.Left) * map.TileWidth, (next.Top - box.Top) * map.TileHeight);
+        }
+    }
+
+    static TmxMap Source(TmxMap map, Arguments args) => args.Get("from") is { } from ? CopyCommand.ReadSource(map, from) : map;
+
+    /// <summary>The examples as patches if one of them isn't a rectangle, else null.</summary>
+    static PatchExample[]? Patches(TmxMap map, Arguments args)
+    {
+        var source = Source(map, args);
+        var only = args.GetAll("layer")?.ToArray();
+        var boxes = (args.GetAll("like") ?? []).Select(like => CellBox.Parse(source, like, "like")).ToArray();
+        var layers = boxes.Select(ArtLayer).ToArray();
+        if (!boxes.Zip(layers).Any(b => PatchExample.Find(source, b.First, map, b.Second, null) != null)) return null;
+        return [.. boxes.Zip(layers).Select(b => PatchExample.Find(source, b.First, map, b.Second, args.Get("to-layer"), allowRectangle: true)
+            ?? throw new CliError($"--like {b.First}: no terrain ends there; the box must hold a whole patch"))];
+
+        // The layer that a rectangle there would be on, or null when there is none.
+        string? ArtLayer(CellBox box)
+        {
+            try { return new BlockExample(source, box, map, only, null).ArtLayer; }
+            catch (CliError) { return only?.FirstOrDefault(l => source.FindLayer(l).Visible); }
+        }
     }
 
     static BlockExample[] Examples(TmxMap map, Arguments args, string? artLayer = null)
     {
         if (!args.Has("like")) throw new CliError("--like is required: the box of a block to paint like");
-        var source = args.Get("from") is { } from ? CopyCommand.ReadSource(map, from) : map;
+        var source = Source(map, args);
         return [.. args.GetAll("like")!.Select(like => new BlockExample(source, CellBox.Parse(source, like, "like"), map, args.GetAll("layer")?.ToArray(), artLayer ?? args.Get("to-layer")))];
     }
 

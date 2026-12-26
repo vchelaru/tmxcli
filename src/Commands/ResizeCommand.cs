@@ -36,11 +36,7 @@ static class ResizeCommand
                 editor.WriteCells(layer, gids, width);
             }
             foreach (var group in cutObjects.GroupBy(o => o.Group)) editor.RemoveChildren(group.Key, [.. group.Select(o => o.Element)]);
-            foreach (var o in map.Objects.Except(cutObjects))
-            {
-                if (offsetX != 0) editor.SetAttribute(o.Element, "x", Moved(o.X, offsetX * map.TileWidth), MapEditor.ObjectOrder);
-                if (offsetY != 0) editor.SetAttribute(o.Element, "y", Moved(o.Y, offsetY * map.TileHeight), MapEditor.ObjectOrder);
-            }
+            foreach (var o in map.Objects.Except(cutObjects)) editor.MoveObject(o, offsetX * map.TileWidth, offsetY * map.TileHeight);
         }
         var cut = cutCells.Length + cutObjects.Length == 0 ? "" : $", cut off {cutCells.Sum(l => l.Cells.Count)} cells and {cutObjects.Length} objects";
         return $"{map.Width}x{map.Height} -> {width}x{height}, content moved by {offsetX},{offsetY}{cut}";
@@ -55,9 +51,6 @@ static class ResizeCommand
         }
 
         static bool Overlaps(double from, double to, double start, double end) => start < end && (from == to ? from >= start && from <= end : from < end && to > start);
-
-        // Rounded so that adding doesn't turn 228.667 into 260.66700000000003.
-        static string Moved(double from, int by) => Num.Format(Math.Round(from + by, 9));
 
         void SetSize(XmlElement element, string order)
         {

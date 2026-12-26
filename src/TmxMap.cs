@@ -156,9 +156,9 @@ class TmxMap
     {
         if (gid == 0 || source == this) return gid;
         var (tileset, id) = source.TileOf(gid);
-        var key = tileset.Key;
-        var mine = Tilesets.FirstOrDefault(t => t.Key == key)
-            ?? throw new CliError($"{File} doesn't use tileset {Text.Quote(tileset.Name)} ({key}), which the box needs; add it with \"tmxcli map-tileset --add\" first");
+        var mine = Tilesets.FirstOrDefault(t => t.Key == tileset.Key) ?? Tilesets.FirstOrDefault(t => t.IsCopyOf(tileset))
+            ?? throw new CliError($"{File} doesn't use tileset {Text.Quote(tileset.Name)} ({tileset.Key}), which the box needs; " +
+                (Tilesets.Any(t => t.Name == tileset.Name) ? "its own tileset of that name is another file with other content" : "add it with \"tmxcli map-tileset --add\" first"));
         return GidOf(mine, id) | Gid.FlipsOf(gid);
     }
 

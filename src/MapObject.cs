@@ -35,6 +35,10 @@ record MapObject(XmlElement Group, XmlElement Element)
         }
     }
 
+    /// <summary>Whether it is on, in or touching a box of cells, such as an enemy that stands on a platform.</summary>
+    public bool IsOn(TmxMap map, CellBox box) => Bounds is var (left, top, right, bottom) && right > box.Left * map.TileWidth && left < box.Right * map.TileWidth
+        && bottom >= box.Top * map.TileHeight && top < box.Bottom * map.TileHeight;
+
     public static (double X, double Y)[] ParsePoints(string points) => [.. points.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Num.ParsePair)];
 
     /// <summary>"12 rectangle "Name" Type at 16,32 size 8,8". With the map, a tile object's tile and the tile's type too.</summary>

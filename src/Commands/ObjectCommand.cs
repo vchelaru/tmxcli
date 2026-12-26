@@ -73,15 +73,7 @@ static class ObjectCommand
         var original = map.FindObject(args.Get("copy")!);
         if (!args.Has("at") && !args.Has("cell")) throw new CliError("--copy needs a place: --cell x,y or --at x,y");
         var copying = new MapEditor(map);
-        var id = copying.TakeId("nextobjectid", map.Objects.Select(o => o.Element));
-        var text = map.Source[original.Element.Start..original.Element.End];
-        var element = XmlElement.Parse(text, map.File);
-        var copy = new TextEditor(text, element);
-        copy.SetAttribute(element, "id", $"{id}", MapEditor.ObjectOrder);
-        // A second object with the name would crash the game.
-        copy.SetOrRemoveAttribute(element, "name", null, MapEditor.ObjectOrder);
-        var group = args.Get("group") is { } name ? map.FindGroup(name) : original.Group;
-        copying.Append(group, copying.ChildLead(group) + copy.Apply());
+        var id = copying.CopyObjects(map, [original], 0, 0, args.Get("group") is { } name ? map.FindGroup(name) : original.Group)[0];
 
         var copied = new TmxMap(map.File, copying.Apply());
         var changing = new MapEditor(copied);

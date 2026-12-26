@@ -1,0 +1,104 @@
+namespace TmxCli.Commands;
+
+/// <summary>Inserts columns or rows that continue what is beside them.</summary>
+static class InsertCommand
+{
+    public static readonly EditCommand Command = new("insert", "columns rows at", "", Edit);
+
+    static string Edit(TmxMap map, Arguments args, MapEditor editor)
+    {
+        var axis = args.OneOf("columns", "rows");
+        var isColumns = axis == "columns";
+        var count = WholeNumber(axis, 1, 10000);
+        // Lines run across the new cells: a line is a row when columns are inserted.
+        var (length, lines) = isColumns ? (map.Width, map.Height) : (map.Height, map.Width);
+        var at = WholeNumber("at", 0, length);
+        var lineName = isColumns ? "rows" : "columns";
+
+        var fills = FillAt(at);
+        var (width, height) = isColumns ? (map.Width + count, map.Height) : (map.Width, map.Height + count);
+        editor.SetAttribute(map.Element, isColumns ? "width" : "height", $"{length + count}", MapEditor.MapOrder);
+        for (var l = 0; l < map.Layers.Length; l++)
+        {
+            var gids = new uint[width * height];
+            for (var line = 0; line < lines; line++)
+            {
+                var old = LineOf(map.Layers[l], line);
+                uint[] cells = [.. old[..at], .. fills[l][line].Cells, .. old[at..]];
+                for (var i = 0; i < cells.Length; i++) gids[isColumns ? line * width + i : i * width + line] = cells[i];
+            }
+            editor.SetAttribute(map.Layers[l].Element, isColumns ? "width" : "height", $"{length + count}", MapEditor.LayerOrder);
+            editor.WriteCells(map.Layers[l], gids, width);
+        }
+
+        var size = isColumns ? map.TileWidth : map.TileHeight;
+        var (moved, crossing) = (0, new List<int>());
+        foreach (var o in map.Objects)
+        {
+            var (start, end) = isColumns ? (o.Bounds.Left, o.Bounds.Right) : (o.Bounds.Top, o.Bounds.Bottom);
+            if (start < at * size) { if (end > at * size) crossing.Add(o.Id); continue; }
+            moved++;
+            editor.MoveObject(o, isColumns ? count * size : 0, isColumns ? 0 : count * size);
+        }
+
+        var output = new List<string> { $"{map.Width}x{map.Height} -> {width}x{height}: {count} {axis} at {at}, which continue the pattern beside them" };
+        if (map.Objects.Length > 0) output.Add($"{moved} of {map.Objects.Length} objects moved along");
+        if (crossing.Count > 0) output.Add($"objects that cross the place stay where they are: {string.Join(", ", crossing)}");
+        var seams = fills.SelectMany(f => f).Where(f => f.Problem == Problem.Seam).Select(f => f.Period).Distinct().Order().ToArray();
+        if (seams.Length > 0)
+        {
+            var step = seams.Aggregate((a, b) => a / Divisor(a, b) * b);
+            output.Add($"these don't line up after the new {axis}, since their pattern repeats every {string.Join(" or ", seams)} {axis}; insert a multiple of {step} instead:");
+            output.AddRange(Problems(Problem.Seam));
+        }
+        foreach (var kind in new[] { Problem.EndsBefore, Problem.EndsAfter })
+            if (Problems(kind).ToArray() is { Length: > 0 } ends)
+                output.AddRange([$"something ends at {at} in these; the new cells continue what is {(kind == Problem.EndsBefore ? "before" : "after")} it:", .. ends]);
+        if (Unknown(fills) is > 0 and var unknown)
+        {
+            output.Add($"couldn't continue these, since they don't repeat at {at}; the new cells there are empty, or like the cell before them where the layer has no gaps. Check them:");
+            output.AddRange(Problems(Problem.Unknown));
+            var better = Enumerable.Range(0, length + 1).Where(p => Math.Abs(p - at) <= 32).Select(p => (At: p, Unknown: p == at ? unknown : Unknown(FillAt(p)) + Crossing(p))).OrderBy(p => p.Unknown).ThenBy(p => Math.Abs(p.At - at)).First();
+            if (better.Unknown < unknown) output.Add($"--at {better.At} {(better.Unknown == 0 ? "would continue everything" : $"would leave only {better.Unknown} {lineName} open")}");
+        }
+        return string.Join("\n", output);
+
+        int WholeNumber(string option, int least, int most) => int.TryParse(args.Require(option), out var n) && n >= least && n <= most ? n
+            : throw new CliError($"--{option} takes a whole number from {least} to {most}: {args.Get(option)}");
+
+        int Crossing(int place) => map.Objects.Count(o => isColumns ? o.Bounds.Left < place * size && o.Bounds.Right > place * size : o.Bounds.Top < place * size && o.Bounds.Bottom > place * size);
+
+        IEnumerable<string> Problems(Problem kind) => map.Layers.Zip(fills).Select(p => (p.First.Name, Lines: Enumerable.Range(0, lines).Where(i => p.Second[i].Problem == kind).ToArray()))
+            .Where(p => p.Lines.Length > 0).Select(p => $"  {Text.Quote(p.Name)} {lineName} {CellList.Runs(p.Lines)}");
+
+        uint[] LineOf(Layer layer, int line) => isColumns ? layer.Gids[(line * map.Width)..((line + 1) * map.Width)] : [.. Enumerable.Range(0, map.Height).Select(y => layer.Gids[y * map.Width + line])];
+
+        // By layer and line.
+        Filled[][] FillAt(int place)
+        {
+            var all = map.Layers.Select(_ => new Filled[lines]).ToArray();
+            var ends = new List<(int Layer, int Line, uint[] Cells, Pattern.Fill? Before, Pattern.Fill? After)>();
+            for (var line = 0; line < lines; line++)
+                for (var l = 0; l < map.Layers.Length; l++)
+                {
+                    var cells = LineOf(map.Layers[l], line);
+                    if (Pattern.Between(cells, place, count) is { } fill) all[l][line] = new(fill.Cells, fill.Period, count % fill.Period == 0 ? Problem.None : Problem.Seam);
+                    else ends.Add((l, line, cells, Pattern.Beside(cells, place, count, before: true), Pattern.Beside(cells, place, count, before: false)));
+                }
+            // Something ends here. All lines and layers follow the same side, so that it stays straight and art and collision stay together.
+            var isAfter = ends.Count(e => e.After != null) > ends.Count(e => e.Before != null);
+            foreach (var (l, line, cells, before, after) in ends)
+                all[l][line] = (isAfter ? after : before) is { } fill ? new(fill.Cells, fill.Period, place == 0 || place == length ? Problem.None : isAfter ? Problem.EndsAfter : Problem.EndsBefore)
+                    : new([.. Enumerable.Repeat(Pattern.IsFilled(cells, place) ? cells[place - 1] : 0, count)], 1, Problem.Unknown);
+            return all;
+        }
+    }
+
+    static int Unknown(Filled[][] fills) => fills.Sum(f => f.Count(c => c.Problem == Problem.Unknown));
+
+    static int Divisor(int a, int b) => b == 0 ? a : Divisor(b, a % b);
+
+    enum Problem { None, Seam, EndsBefore, EndsAfter, Unknown }
+
+    record struct Filled(uint[] Cells, int Period, Problem Problem);
+}

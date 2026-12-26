@@ -16,6 +16,7 @@ static class Cli
         ["move"] = BlockCommands.Move.Run,
         ["copy"] = CopyCommand.Command.Run,
         ["layer"] = LayerCommand.Command.Run,
+        ["insert"] = InsertCommand.Command.Run,
         ["resize"] = ResizeCommand.Command.Run,
         ["objects"] = ObjectsCommand.Run,
         ["object"] = ObjectCommand.Command.Run,

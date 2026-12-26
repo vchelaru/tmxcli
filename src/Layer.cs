@@ -7,4 +7,7 @@ record Layer(string Name, XmlElement Element, uint[] Gids)
     public bool IsCsv => Element.First("data")!["encoding"] == "csv";
 
     public bool Visible => Element["visible"] != "0";
+
+    /// <summary>Whether what is drawn at a cell is also seen there in the game. A layer with parallax moves at another speed.</summary>
+    public bool MovesWithMap => Element["parallaxx"] is null or "1" && Element["parallaxy"] is null or "1";
 }

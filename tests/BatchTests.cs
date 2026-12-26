@@ -50,7 +50,7 @@ public class BatchTests
     [Theory]
     [InlineData("set --layer X --at 0,0 --clear", "no layer named X")]
     [InlineData("set a.tmx b.tmx --layer L --at 0,0 --clear", "got 2\nUsage: set --layer")]
-    [InlineData("render --box 0,0,1,1", "a batch runs only set, block, cut, move, copy, layer, resize, object, map-tileset, not render")]
+    [InlineData("render --box 0,0,1,1", "a batch runs only set, block, cut, move, copy, layer, resize, insert, object, map-tileset, not render")]
     [InlineData("layer --add \"A", "a \" is not closed")]
     [InlineData("copy --from missing.tmx --layer L --box 0,0,1,1 --to 0,0", "file not found: missing.tmx")]
     public void WritesNothingAndNamesTheLineThatFails(string line, string message)

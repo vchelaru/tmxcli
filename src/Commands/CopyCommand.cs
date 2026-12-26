@@ -2,11 +2,12 @@ namespace TmxCli.Commands;
 
 static class CopyCommand
 {
-    public static readonly EditCommand Command = new("copy", "layer box to to-layer map-layer from mirror", "all-layers", Edit);
+    public static readonly EditCommand Command = new("copy", "layer box to to-layer map-layer from mirror", "all-layers objects", Edit);
 
     static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
         var source = args.Get("from") is { } from ? ReadSource(map, from) : map;
+        if (!args.Has("layer") && !args.Has("all-layers") && !args.Has("map-layer")) return CopyThing(map, source, args, editor);
         var renames = args.GetAll("map-layer")?.Select(Rename.Parse).ToArray() ?? [];
         // --map-layer alone also picks the layers.
         var layers = renames.Length > 0 && !args.Has("layer") && !args.Has("all-layers") ? source.Layers.Where(l => renames.Any(r => r.From.Matches(l.Name))).ToArray()
@@ -19,9 +20,13 @@ static class CopyCommand
         var mirror = Mirror.Parse(args.Get("mirror"));
         new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(map);
 
-        return string.Join("\n", layers.Zip(targets, Copy));
+        var output = MapEditor.Changes(layers.Zip(targets, Copy));
+        var objects = source.Objects.Where(o => o.IsOn(source, box) && o.Bounds.Bottom > box.Top * source.TileHeight).ToArray();
+        if (!args.Has("objects")) return output + (objects.Length == 0 ? "" : $"\nobjects in the box were not copied: {string.Join(", ", objects.Select(o => o.Id))}; --objects takes them along");
+        if (mirror != default) throw new CliError("--objects doesn't work with --mirror");
+        return output + $"\n{DescribeCopies(editor.CopyObjects(source, objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight))}";
 
-        string Copy(Layer from, Layer to)
+        (string, int) Copy(Layer from, Layer to)
         {
             var gids = to.Gids.ToArray();
             for (var y = 0; y < box.Height; y++)
@@ -30,9 +35,27 @@ static class CopyCommand
                     var (fromX, fromY) = mirror.CellIn(box, x, y);
                     gids[(toY + y) * map.Width + toX + x] = mirror.Tile(map.Convert(source, from.Gids[fromY * source.Width + fromX]));
                 }
-            return $"{(from.Name == to.Name ? "" : $"{Text.Quote(from.Name)} -> ")}{Text.Quote(to.Name)}: {editor.SetCells(to, gids)} cells changed";
+            return ($"{(from.Name == to.Name ? "" : $"{Text.Quote(from.Name)} -> ")}{Text.Quote(to.Name)}", editor.SetCells(to, gids));
         }
     }
+
+    /// <summary>Copies what stands in the box, on whichever layers, without the ground.</summary>
+    static string CopyThing(TmxMap map, TmxMap source, Arguments args, MapEditor editor)
+    {
+        if (new[] { "to-layer", "mirror", "objects" }.FirstOrDefault(args.Has) is { } option) throw new CliError($"--{option} needs --layer <name> or --all-layers; without those, the thing in the box is copied with its objects");
+        var box = CellBox.Parse(source, args.Require("box"));
+        var (toX, toY) = CellBox.ParsePair(args.Require("to"));
+        new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(map);
+        var thing = new Thing(source, box, null, [], refuse: true);
+        if (thing.IsEmpty) throw new CliError($"nothing stands out from the ground in {box}. --layer <name> or --all-layers copies the ground too");
+        var cells = new Dictionary<string, uint[]>();
+        var notes = thing.Put(map, name => cells.TryGetValue(name, out var gids) ? gids : cells[name] = [.. map.FindLayer(name).Gids], toX, toY);
+        string[] output = [.. thing.Describe(), .. notes];
+        var copies = editor.CopyObjects(source, thing.Objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight);
+        return string.Join("\n", [editor.SetCells(cells), .. copies.Length > 0 ? [DescribeCopies(copies)] : Array.Empty<string>(), .. output]);
+    }
+
+    static string DescribeCopies(int[] ids) => ids.Length == 0 ? "no objects in the box" : $"new objects: {string.Join(", ", ids)}";
 
     /// <summary>The map that --from names. In a batch, the map as the lines before left it is only in memory.</summary>
     public static TmxMap ReadSource(TmxMap map, string from) => IsSameFile(from, map.File) ? new TmxMap(from, map.Source) : new TmxMap(from);

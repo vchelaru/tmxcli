@@ -44,12 +44,15 @@ static class CellList
         cells.Min(i => i % mapWidth), cells.Min(i => i / mapWidth), cells.Max(i => i % mapWidth) + 1, cells.Max(i => i / mapWidth) + 1);
 
     /// <summary>One line per row: "  12: 3-9,14".</summary>
-    public static IEnumerable<string> Lines(int mapWidth, List<int> cells) => cells.GroupBy(i => i / mapWidth).Select(row =>
+    public static IEnumerable<string> Lines(int mapWidth, List<int> cells) => cells.GroupBy(i => i / mapWidth).Select(row => $"  {row.Key}: {Runs(row.Select(i => i % mapWidth))}");
+
+    /// <summary>"3-9,14".</summary>
+    public static string Runs(IEnumerable<int> numbers)
     {
         var runs = new List<(int First, int Last)>();
-        foreach (var x in row.Select(i => i % mapWidth))
+        foreach (var x in numbers)
             if (runs.Count > 0 && runs[^1].Last == x - 1) runs[^1] = (runs[^1].First, x);
             else runs.Add((x, x));
-        return $"  {row.Key}: {string.Join(",", runs.Select(r => r.First == r.Last ? $"{r.First}" : $"{r.First}-{r.Last}"))}";
-    });
+        return string.Join(",", runs.Select(r => r.First == r.Last ? $"{r.First}" : $"{r.First}-{r.Last}"));
+    }
 }

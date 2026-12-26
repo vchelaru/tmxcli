@@ -1,0 +1,81 @@
+using Xunit;
+using static TmxCli.Tests.TestFiles;
+
+namespace TmxCli.Tests;
+
+public class InsertTests : LetterMaps
+{
+    [Fact]
+    public void ContinuesThePatternOfEachLayerAndMovesWhatIsBeyond()
+    {
+        var map = Map(("Ground", "ababababab/kkkkkkkkkk/kkkkkkkkkk"), ("Deco", "........c./........../s........."), ("Collision", "........../XXXXXXXXXX/.........."));
+        File.WriteAllText(map, File.ReadAllText(map).Replace("</map>", " <objectgroup id=\"7\" name=\"O\"><object id=\"3\" x=\"2\" y=\"2\"><point/></object><object id=\"4\" x=\"16.5\" y=\"2\"><point/></object><object id=\"5\" x=\"7\" y=\"2\" width=\"4\" height=\"2\"/></objectgroup>\n</map>"));
+        Edit("insert", map, "--columns 4 --at 4");
+        Assert.Equal("ababababababab/kkkkkkkkkkkkkk/kkkkkkkkkkkkkk", Rows(edited, "Ground"));
+        Assert.Equal("............c./............../s.............", Rows(edited, "Deco"));
+        Assert.Equal("............../XXXXXXXXXXXXXX/..............", Rows(edited, "Collision"));
+        Assert.Contains("id=\"3\" x=\"2\"", Bytes(edited));
+        Assert.Contains("id=\"4\" x=\"24.5\"", Bytes(edited));
+        Assert.Contains("1 of 3 objects moved along\nobjects that cross the place stay where they are: 5", output);
+        Assert.DoesNotContain("couldn't", output);
+        Assert.Contains("width=\"14\" height=\"3\" tilewidth", Bytes(edited));
+    }
+
+    [Fact]
+    public void InsertsRows()
+    {
+        Edit("insert", Map(("Ground", "ab/de/ab/de/ab/de"), ("Collision", "X./X./X./X./X./X.")), "--rows 2 --at 2");
+        Assert.Equal("ab/de/ab/de/ab/de/ab/de", Rows(edited, "Ground"));
+        Assert.Equal("X./X./X./X./X./X./X./X.", Rows(edited, "Collision"));
+    }
+
+    [Fact]
+    public void SaysWhenAPatternDoesntLineUp()
+    {
+        Edit("insert", Map(("Ground", "ababababab/kkkkkkkkkk")), "--columns 3 --at 4");
+        Assert.Contains("repeats every 2 columns; insert a multiple of 2 instead:\n  Ground rows 0", output);
+    }
+
+    [Fact]
+    public void SaysWhichCellsItCantContinueAndWhereItCould()
+    {
+        Edit("insert", Map(("Ground", "kkkkkkkkkkkk"), ("Deco", "..ab........")), "--columns 2 --at 3");
+        Assert.Equal("..a..b........", Rows(edited, "Deco"));
+        Assert.Contains("  Deco rows 0\n", output);
+        Assert.Contains("--at 2 would continue everything", output);
+    }
+
+    [Fact]
+    public void WhereSomethingEndsAllLayersFollowTheSameSide()
+    {
+        // Road q and its collision end where grass k begins.
+        Edit("insert", Map(("Ground", "kkkkqqqq/kkkkqqqq"), ("Collision", "XXXX..../XXXX....")), "--columns 2 --at 4");
+        Assert.Equal("kkkkkkqqqq/kkkkkkqqqq", Rows(edited, "Ground"));
+        Assert.Equal("XXXXXX..../XXXXXX....", Rows(edited, "Collision"));
+        Assert.Contains("something ends at 4 in these; the new cells continue what is before it", output);
+    }
+
+    [Fact]
+    public void KeepsOddTilesOutOfTheNewGround()
+    {
+        Edit("insert", Map(("Ground", "kkkskkktkkkukkkk")), "--columns 3 --at 4");
+        Assert.Equal("kkkskkkkkktkkkukkkk", Rows(edited, "Ground"));
+    }
+
+    [Fact]
+    public void TwoKindsOfGroundThatMeetAreNotOnePattern()
+    {
+        Edit("insert", Map(("Ground", "kkkkskkkqqqqqqqq")), "--columns 2 --at 8");
+        Assert.Equal("kkkkskkkkkqqqqqqqq", Rows(edited, "Ground"));
+        Assert.Contains("something ends at 8 in these", output);
+    }
+
+    [Fact]
+    public void ExtendsTheMapAtItsEnd()
+    {
+        Edit("insert", Map(("Ground", "kkqqabab")), "--columns 3 --at 8");
+        Assert.Equal("kkqqabababa", Rows(edited, "Ground"));
+        Assert.Contains("--columns takes a whole number from 1", Error("insert", edited, "--columns 0 --at 1"));
+        Assert.Contains("--at takes a whole number from 0 to 11", Error("insert", edited, "--columns 1 --at 12"));
+    }
+}

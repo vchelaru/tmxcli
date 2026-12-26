@@ -1,44 +1,11 @@
-using System.Text.RegularExpressions;
 using Xunit;
 using static TmxCli.Tests.TestFiles;
 
 namespace TmxCli.Tests;
 
 /// <summary>block, cut and move, on maps drawn with a letter per cell.</summary>
-public class BlockTests
+public class BlockTests : LetterMaps
 {
-    // abc/def/ghi is a block with all its edges, pq a pillar, k another kind of terrain, ~ a background, X solid and J one-way collision.
-    const string Letters = ".abcdefghipqk~XJL";
-
-    static readonly string Land = Path.GetFileNameWithoutExtension(Write("""
-        <tileset name="x" tilewidth="2" tileheight="2" tilecount="16" columns="2"><image source="art.png" width="4" height="32"/>
-        <tile id="13" type="SolidCollision"/><tile id="14" type="JumpThroughCollision"/><tile id="15" type="Ladder"/></tileset>
-        """, ".tsx"));
-
-    readonly string edited = NewSmallPath();
-    string output = "";
-
-    /// <summary>A map of layers given as rows of letters. Those named after collision are hidden.</summary>
-    static string Map(params (string Name, string Rows)[] layers)
-    {
-        var size = layers[0].Rows.Split('/');
-        var attributes = $"width=\"{size[0].Length}\" height=\"{size.Length}\"";
-        return Write($"<?xml version=\"1.0\"?>\n<map orientation=\"orthogonal\" infinite=\"0\" {attributes} tilewidth=\"2\" tileheight=\"2\" nextlayerid=\"9\">\n <tileset firstgid=\"1\" source=\"{Land}.tsx\"/>\n" +
-            string.Concat(layers.Select((l, i) => $" <layer id=\"{i + 1}\" name=\"{l.Name}\" {attributes}{(l.Name.StartsWith("Coll") ? " visible=\"0\"" : "")}>\n  <data encoding=\"csv\">\n" +
-                string.Join(",\n", l.Rows.Split('/').Select(r => string.Join(",", r.Select(c => Letters.IndexOf(c))))) + "\n</data>\n </layer>\n")) + "</map>\n");
-    }
-
-    string Edit(string command, string map, string options)
-    {
-        output = Cli.Run([command, map, edited, .. Text.SplitWords(options)]);
-        return edited;
-    }
-
-    static string Rows(string map, string layer) => string.Join("/", Regex.Match(Bytes(map), $"name=\"{layer}\"[\\s\\S]*?<data[^>]*>\n([^<]*)\n<").Groups[1].Value
-        .Split('\n').Select(r => string.Concat(r.TrimEnd(',').Split(',').Select(c => Letters[int.Parse(c)]))));
-
-    static string Error(string command, string map, string options) => Assert.Throws<CliError>(() => Cli.Run([command, map, NewSmallPath(), .. Text.SplitWords(options)])).Message;
-
     // A block with one-way collision on a background, and a layer that is only in part of the box.
     static string Platform() => Map(
         ("Back", "~~~~~~~~~/~~~~~~~~~/~~~~~~~~~/~~~~~~~~~/~~~~~~~~~/~~~~~~~~~"),
@@ -260,7 +227,7 @@ public class BlockTests
         File.WriteAllText(map, File.ReadAllText(map).Replace("</map>", " <objectgroup id=\"7\" name=\"O\"><object id=\"3\" x=\"4\" y=\"2\"><point/></object><object id=\"4\" x=\"16\" y=\"2\"><point/></object></objectgroup>\n</map>"));
         var lines = NewSmallPath(".txt");
         File.WriteAllText(lines, "block --like 1,1,3,3 --box 6,1,3,3\nmove --box 1,1,3,3 --to 2,1,2,2\ncut --like 6,1,3,3 --box 6,1,1,3");
-        Assert.Contains("objects on or in the old place were not moved: 3\n", Cli.Run("batch", map, edited, "--file", lines));
+        Assert.Contains("also in the box, but not moved because the size changes: objects 3\n", Cli.Run("batch", map, edited, "--file", lines));
         Assert.Equal("........../..ac...ac./..df...df./.......df./..........", Rows(edited, "Front"));
     }
 }
