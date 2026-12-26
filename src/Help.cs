@@ -181,9 +181,10 @@ static class Help
             Terrain goes on past the border of the map. Erased cells become empty, or the most common tile around the terrain on a filled layer.
             If a cell needs a tile that isn't there, nothing is painted. The message names the role and the
             cells, and shows the nearest shape that has all its tiles, if there is one that is much like it.
-            Where no plain tile fits, a mirrored one is used if the tileset allows that or the map with the example does it, such as the top
-            edge upside down below an overhang. The output names those cells, and the places where hardly any of the terrain is seen since
-            its edge tiles are mostly the ground around it.
+            Where no plain tile fits, a mirrored one is used if the tileset allows that or the map with the example does it. An edge is put
+            upside down, as the top one below an overhang, only if the map has that very tile so or the tileset allows it ("tmxcli
+            terrain --role <id>/V=bottom"), since grass would hang there. The output names those cells, and the places where hardly
+            any of the terrain is seen since its edge tiles are mostly the ground around it.
 
             Example: a hill with a slope on each side, on ground whose top row is 17:
               tmxcli paint Level1.tmx Level1.tmx --terrain Grass --at 20,15 --draw '../##\..|./####\.'

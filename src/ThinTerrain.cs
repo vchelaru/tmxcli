@@ -27,7 +27,6 @@ class ThinTerrain(TmxMap map, TerrainTiles tiles)
                 // One tile between two edges is made to be that thin.
                 if (strip.Count < 2 || strip.Any(i => field.Slopes[i] != 0 || !IsGround(field.Next(i, side)) || !IsGround(field.Next(i, other)))) continue;
                 if (field.Next(strip[0], back) is not { } before || field.Next(strip[^1], on) is not { } after) continue;
-                if (Environment.GetEnvironmentVariable("DBG") != null) Console.Error.WriteLine($"{string.Join(" ", strip.Select(i => $"{i % map.Width},{i / map.Width}:{art[i]}"))} -> {strip.Sum(i => i == strip[0] ? Part(art[i], art[before], back) : i == strip[^1] ? Part(art[i], art[after], on) : Part(art[i], 0, on)):0.00}");
                 if (strip.Sum(i => i == strip[0] ? Part(art[i], art[before], back) : i == strip[^1] ? Part(art[i], art[after], on) : Part(art[i], 0, on)) >= Least) continue;
                 found.UnionWith(strip);
                 foreach (var d in new[] { side, other })

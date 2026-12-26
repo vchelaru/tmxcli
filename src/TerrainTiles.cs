@@ -30,6 +30,9 @@ class TerrainTiles
     /// <summary>Kept here since many shapes can be tried with the same tiles.</summary>
     public ThinTerrain Thin => thin ??= new(map, this);
     ThinTerrain? thin;
+    /// <summary>The map as it is before anything is painted, kept for the same reason.</summary>
+    public OpenCells Open => open ??= new(map);
+    OpenCells? open;
 
     /// <summary>The roles and the tiles that have a side in the open, with nothing solid on another layer there either.</summary>
     readonly HashSet<(TerrainRole Role, int Side)> inAir = [];
@@ -195,7 +198,7 @@ class TerrainTiles
         }
         // As in Tiled, a mirrored tile has the mirrored role. It is used where no plain one has that.
         var allowed = hits[0].Set.Flips.Where(f => f != 0).ToArray();
-        result.AddMirrored(allowed, $"which {file} allows", addMembers: false);
+        result.AddMirrored((_, flips) => allowed.Contains(flips), $"which {file} allows", addMembers: false);
         var slopes = hits.Where(h => h.Set.IsSlopes).SelectMany(h => h.Set.Tiles).ToArray();
         foreach (var (id, wangId) in slopes)
         {
@@ -254,7 +257,8 @@ class TerrainTiles
         result.Layer = toLayer ?? examples[0].Layer.Name;
         examples = [.. examples, .. more.Select(m => TerrainExample.In(source, m.Box, m.Layer))];
 
-        var shapes = new Collision(source, CollisionRule.For(source.File, null).Engine, []).Of(source.Layers.Select(l => new CollisionLayer(l, false)));
+        var shapes = OpenCells.ShapesOf(source);
+        var open = new OpenCells(shapes);
         var all = examples.SelectMany(e => e.Cells.Select(i => e.Layer.Gids[i])).ToHashSet();
         var sloped = examples.SelectMany(e => e.Cells.Where(i => shapes[i].Any(s => TileShape.Of(s.Points, map.TileWidth, map.TileHeight).IsSlope)).Select(i => e.Layer.Gids[i])).ToHashSet();
         var edges = examples.Select(e => e.Layer).Distinct().ToDictionary(l => l, l => Edges(l, all));
@@ -309,6 +313,9 @@ class TerrainTiles
             var own = samples.Where(s => !otherKind.Contains(s.Cell) && !edges[art].IsSeam(s.Cell)).Select(s => s.Role).ToHashSet();
             // Where a later layer has the same terrain in front, a tile that doesn't fit isn't seen. So it only gives roles that nothing else has.
             var covers = source.Layers.SkipWhile(l => l != art).Skip(1).Where(l => l.Visible && l.MovesWithMap).ToArray();
+            foreach (var (i, role) in samples)
+                foreach (var side in new[] { 0, 2, 4, 6 })
+                    if (!role.Reaches(side) && field.Next(i, side) is { } next && open.IsOpen(art.Gids, next)) result.tilesInAir.Add((gids[i], side));
             var isCovered = samples.ToLookup(s => covers.Any(l => all.Contains(l.Gids[s.Cell])));
             var inSight = isCovered[false].Where(s => !edges[art].IsSeam(s.Cell)).Select(s => s.Role).ToHashSet();
             foreach (var (i, role) in isCovered[false].Concat(isCovered[true].Where(s => !inSight.Contains(s.Role) && !edges[art].ShowsEdge(s.Cell))))
@@ -320,14 +327,12 @@ class TerrainTiles
                     {
                         if (role.Reaches(side) || field.Next(i, side) is not { } next) continue;
                         (art.Gids[next] == 0 ? result.seenOpen : result.seenAgainst).Add((role, side));
-                        if (art.Gids[next] != 0 || shapes[next].Length > 0) continue;
-                        result.inAir.Add((role, side));
-                        result.tilesInAir.Add((gids[i], side));
+                        if (open.IsOpen(art.Gids, next)) result.inAir.Add((role, side));
                     }
                     if (!otherKind.Contains(i) || !own.Contains(role)) Add(result.flat, role, new(gids[i], 1, [field.Around(i)]));
                 }
         }
-        if (MirroredEdges.In(source, [.. examples.Select(e => e.Layer).Distinct()], shapes) is { } edge) result.AddMirrored(edge.Flips, edge.Reason, addMembers: true);
+        result.AddMirroredAsIn(new MirroredEdges(source, [.. examples.Select(e => e.Layer).Distinct()], shapes), known.ToDictionary(g => g, g => map.Convert(source, g)));
         return result;
 
         TerrainEdges Edges(Layer l, HashSet<uint> tiles) => new(source, l, tiles, [.. examples.Where(e => e.Layer == l).SelectMany(e => e.Around)], sloped);
@@ -394,19 +399,36 @@ class TerrainTiles
         }
     }
 
+    /// <summary>Uses mirrored tiles as the map with the example does, or as their tilesets allow. Left and right mostly look alike, so one mirrored edge
+    /// shows that all can be. Most tiles look wrong upside down, such as grass, so each has to be shown that way itself.</summary>
+    /// <param name="tiles">The example's tiles, as they are in its map and in this one.</param>
+    void AddMirroredAsIn(MirroredEdges edges, Dictionary<uint, uint> tiles)
+    {
+        var allowing = tiles.Values.Select(g => map.TileOf(g).Tileset).Distinct().Where(t => WangSet.FlipsOf(t.Details.Element) != 0).Select(t => Path.GetFileName(t.Details.File)).ToArray();
+        var across = edges.With(Gid.H).Values.FirstOrDefault();
+        var upsideDown = edges.With(Gid.V).Where(e => tiles.ContainsKey(e.Key)).ToDictionary(e => tiles[e.Key], e => e.Value);
+        string?[] places = [across, upsideDown.Values.FirstOrDefault()];
+        string[] reasons = [.. allowing.Select(f => $"which {f} allows"), .. places.Any(p => p != null) ? [$"as the map has {string.Join(" and ", places.OfType<string>())}"] : Array.Empty<string>()];
+        AddMirrored((gid, flips) =>
+        {
+            var allowed = WangSet.FlipsOf(map.TileOf(gid).Tileset.Details.Element) | (across != null ? Gid.H : 0) | (upsideDown.ContainsKey(gid) ? Gid.V : 0);
+            return (flips & ~allowed) == 0;
+        }, string.Join(", ", reasons), addMembers: true);
+    }
+
     /// <summary>Gives the roles without a tile the mirrored tiles of the mirrored role. With fewer flips first.</summary>
     /// <param name="addMembers">Whether the mirrored tiles have to be made known as this terrain.</param>
-    void AddMirrored(uint[] flips, string reason, bool addMembers)
+    void AddMirrored(Func<uint, uint, bool> isAllowed, string reason, bool addMembers)
     {
         MirrorReason = reason;
-        foreach (var flip in flips)
+        foreach (var flip in Gid.Mirrored.Skip(1))
         {
             var had = mirrored.Keys.ToHashSet();
             foreach (var (role, choices) in flat)
                 foreach (var choice in choices)
                 {
                     // A tile that is mirrored in the example is one of its own.
-                    if (Gid.FlipsOf(choice.Gid) != 0 || had.Contains(role.Flip(flip)) || role.Flip(flip) == role) continue;
+                    if (Gid.FlipsOf(choice.Gid) != 0 || had.Contains(role.Flip(flip)) || role.Flip(flip) == role || !isAllowed(choice.Gid, flip)) continue;
                     var gid = choice.Gid | flip;
                     if (addMembers) members.Add(gid);
                     Add(mirrored, role.Flip(flip), new(gid, choice.Weight, choice.Around == null ? null : [.. choice.Around.Select(a => MirroredAround(a, flip))]));

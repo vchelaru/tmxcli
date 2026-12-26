@@ -72,6 +72,25 @@ public class MirrorTests : LetterMaps
         Assert.Contains("a mirrored tile is written 0/H, 0/V or 0/HV: 0/X", Assert.Throws<CliError>(() => Terrain(FileOf(set), "a/X=left")).Message);
     }
 
+    [Theory]
+    [InlineData("a/H=top-right", "a=left")]
+    [InlineData("a/H=top-right", "a/V=top-left")]
+    [InlineData("e=fill", "e/H=under:w")]
+    [InlineData("w=slope", "w/H=left")]
+    [InlineData("2=under:w", "2/H=under:w,x")]
+    public void ATileAndItsMirroredFormAreNotGivenRolesThatDoNotAgree(string one, string other)
+    {
+        var set = Tileset("w=slope x=slope b=top");
+        var was = Bytes(FileOf(set));
+        foreach (var roles in new[] { $"{one} {other}", $"{other} {one}", $"{one} b=top {other}" })
+            Assert.Contains("is given two roles, ", Assert.Throws<CliError>(() => Terrain(FileOf(set), roles)).Message);
+        Assert.Contains($"tile {Id('a')} is given two roles, {Id('a')}/H=top-right and --remove {Id('a')}. ", Assert.Throws<CliError>(() => Cli.Run("terrain", FileOf(set), FileOf(set), "--name", "Dirt", "--role", ToIds("a/H=top-right"), "--remove", $"{Id('a')}")).Message);
+        Assert.Equal(was, Bytes(FileOf(set)));
+        // Those that agree are fine.
+        Assert.Contains($"\n{Id('a')}/H top-right, since {Id('a')} is top-left\n", Terrain(FileOf(set), "a/H=top-right a=top-left a/V=bottom-left"));
+        Assert.Contains($"\n{Id('w')}/H slope", Terrain(FileOf(set), "w/H=slope w=slope"));
+    }
+
     [Fact]
     public void ATileCanBeUnderASlopeMirrored()
     {
@@ -143,12 +162,22 @@ public class MirrorTests : LetterMaps
         Assert.Equal("...../.wbwH./b2e2Hb/eeeee", Paint(map, "--terrain Dirt --at 1,1 --draw /#\\"));
     }
 
-    /// <summary>A block at 12,1 and 12,2 made of a tile and, below it, q upside down, which has the ground around it below it.</summary>
-    static void AddMirrored(string map, bool isSolid, char top = 'p')
+    /// <summary>A block at 12,1 of two rows, with tiles upside down in the lower one, which has the ground around it below it.</summary>
+    static void AddMirrored(string map, bool isSolid, string top = "pp", string bottom = "ab")
     {
-        Cli.Run("set", map, map, "--layer", "Art", "--at", "12,1", "--tile", $"{Land}:{Id(top)}");
-        Cli.Run("set", map, map, "--layer", "Art", "--at", "12,2", "--tile", $"{Land}:{Id('q')}", "--flip", "V");
-        if (isSolid) Cli.Run("set", map, map, "--layer", "Coll", "--box", "12,1,1,2", "--tile", $"{Land}:{Id('X')}");
+        for (var i = 0; i < 2; i++)
+        {
+            Cli.Run("set", map, map, "--layer", "Art", "--at", $"{12 + i},1", "--tile", $"{Land}:{Id(top[i])}");
+            Cli.Run("set", map, map, "--layer", "Art", "--at", $"{12 + i},2", "--tile", $"{Land}:{Id(bottom[i])}", "--flip", "V");
+        }
+        if (isSolid) Cli.Run("set", map, map, "--layer", "Coll", "--box", "12,1,2,2", "--tile", $"{Land}:{Id('X')}");
+    }
+
+    /// <summary>Lets the tiles of a map be mirrored, in a tileset of its own.</summary>
+    static string Allow(string map, string flips)
+    {
+        var tileset = Write(Bytes(FileOf(Land)).Replace("columns=\"2\">", $"columns=\"2\"><transformations {flips}/>"), ".tsx");
+        return Write(Bytes(map).Replace(Land, Path.GetFileNameWithoutExtension(tileset)));
     }
 
     [Fact]
@@ -162,14 +191,25 @@ public class MirrorTests : LetterMaps
         AddMirrored(map, isSolid: false);
         Assert.Contains("  bottom\n", Error("paint", map, overhang));
         AddMirrored(map, isSolid: true);
-        Assert.Equal(".......deef.../.abbc..aVbVef.p./.deef....df.qV./.deef....df...", Paint(map, overhang));
-        Assert.Contains($"no plain tile fits here, so these got mirrored ones, as the map has {Land}:{Id('q')}/V at 12,2:\n  {Land}:{Id('a')}/V for bottom-left\n    1: 7\n  {Land}:{Id('b')}/V for bottom\n    1: 8", output);
+        Assert.Equal(".......deef.../.abbc..aVbVef.pp/.deef....df.aVbV/.deef....df...", Paint(map, overhang));
+        Assert.Contains($"no plain tile fits here, so these got mirrored ones, as the map has {Land}:{Id('a')}/V at 12,2:\n  {Land}:{Id('a')}/V for bottom-left\n    1: 7\n  {Land}:{Id('b')}/V for bottom\n    1: 8", output);
 
-        // On a layer without gaps, q has to be there the right way up too.
+        // Another tile upside down says nothing of these. Grass would hang there. The tileset can allow it though.
+        map = Map(("Art", "............../.abbc........./.deef........./.deef........."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........."));
+        AddMirrored(map, isSolid: true, bottom: "qq");
+        Assert.Contains("  bottom\n", Error("paint", map, overhang));
+        Assert.Contains("  bottom\n", Error("paint", Allow(map, "hflip=\"1\" vflip=\"0\""), overhang));
+        Assert.Contains("/.abbc..aVbVef.pp/", Paint(Allow(map, "vflip=\"1\""), overhang));
+        Assert.Matches("mirrored ones, which [^ ]*.tsx allows:", output);
+        // Each tile has to be shown.
+        AddMirrored(map, isSolid: true, bottom: "bb");
+        Assert.Contains("  bottom-left\n", Error("paint", map, overhang));
+
+        // On a layer without gaps, they have to be there the right way up too.
         map = Map(("Art", "kkkkkkkkkkkkkk/kabbckkkkkkkkk/kdeefkkkkkkkkk/kdeefkkkkkkkkk"), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........."));
         AddMirrored(map, isSolid: true);
         Assert.Contains("  bottom\n", Error("paint", map, overhang));
-        AddMirrored(map, isSolid: true, top: 'q');
+        AddMirrored(map, isSolid: true, top: "de");
         Assert.Contains("/kabbckkaVbVefk", Paint(map, overhang));
 
         // A plain tile from somewhere else in the map is better.
@@ -198,10 +238,39 @@ public class MirrorTests : LetterMaps
         AddMirrored(map, isSolid: true);
         Edit("paint", map, overhang + " --layer Art");
         Assert.Contains("mirrored", output);
+        // Painted again where that ground is, nothing changes.
+        Edit("paint", map, "--like 0,0,6,4 --layer Art --box 1,1,4,3");
+        Assert.Equal(Bytes(map), Bytes(edited));
         // A tile stays too when only its side is in the open where ground was: a from above has the same side.
         map = Map(("Art", "............../.abbc........./kdeef........./kdeef........./kkkkkkkkkkkkkk"), ("Coll", "............../.XXXX........./XXXXX........./XXXXX........./XXXXXXXXXXXXXX"));
         AddMirrored(map, isSolid: true);
         Assert.Contains("/kdeef..deef", Paint(map, "--like 1,0,5,4 --box 7,2,4,2"));
         Assert.DoesNotContain("mirrored", output);
+    }
+
+    [Theory]
+    // Ground on another layer below, above, left and right of a block.
+    [InlineData("......./......./......./......./kkkkkkk")]
+    [InlineData("kkkkkkk/......./......./......./.......")]
+    [InlineData("kk...../kk...../kk...../kk...../kk.....")]
+    [InlineData(".....kk/.....kk/.....kk/.....kk/.....kk")]
+    [InlineData("kk...../kk...../kk...../kk...../kkkkkkk")]
+    [InlineData("......./......./......./......./.......")]
+    public void GroundPaintedAgainAsItWasStaysTheSame(string back)
+    {
+        var solid = string.Concat(back.Select((c, i) => i / 8 is >= 1 and <= 3 && i % 8 is >= 2 and <= 4 ? 'X' : c == 'k' ? 'X' : c));
+        var map = Allow(Map(("Back", back), ("Art", "......./..abc../..def../..ghi../......."), ("Coll", solid)), "hflip=\"1\" vflip=\"1\"");
+        Edit("paint", map, "--like 1,0,5,5 --layer Art --box 2,1,3,3");
+        Assert.Equal(Bytes(map), Bytes(edited));
+        Assert.DoesNotContain("mirrored", output);
+    }
+
+    [Fact]
+    public void ATopThatStoodBelowOtherGroundIsNoEdgeUpsideDown()
+    {
+        // The block fills the room between a ceiling and a floor, both on another layer.
+        var map = Allow(Map(("Back", "kkkkk....../.........../.........../.........../kkkkk......"), ("Art", ".........../.abc......./.def......./.ghi......./..........."), ("Coll", "XXXXX....../.XXX......./.XXX......./.XXX......./XXXXX......")), "vflip=\"1\"");
+        Edit("paint", map, "--like 0,0,5,5 --layer Art --box 7,1,3,3");
+        Assert.Equal(".........../.abc...abc./.def...def./.ghi...ghi./...........", Rows(edited, "Art"));
     }
 }

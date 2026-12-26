@@ -112,7 +112,8 @@ class TerrainPainter
             var choices = BestFor(tiles.For(need, out var withoutCorner, out var isMirrored), i);
             if (withoutCorner && choices.Count > 0) plain.Add(i);
             var sides = new[] { 0, 2, 4, 6 }.Where(d => !need.Role.Reaches(d) && after.Next(i, d) is { } next && old[next] == 0).ToArray();
-            if (choices.Count > 0 && sides.Select(d => tiles.InTheOpen(need.Role, d)).FirstOrDefault(o => o.Count > 0) is { } inTheOpen) (choices, isMirrored) = (BestFor(inTheOpen, i), true);
+            var inAir = sides.Where(d => tiles.Open.IsOpen(old, after.Next(i, d)!.Value));
+            if (choices.Count > 0 && inAir.Select(d => tiles.InTheOpen(need.Role, d)).FirstOrDefault(o => o.Count > 0) is { } inTheOpen) (choices, isMirrored) = (BestFor(inTheOpen, i), true);
             else if (sides.Any(d => tiles.IsUnclear(need.Role, d))) unclear.Add(i);
             if (isMirrored) mirrored[i] = need.Role;
             if (choices.Any(c => c.Gid == old[i])) continue;

@@ -19,6 +19,12 @@ static class TerrainCommand
         if (asked.Length == 0 && (args.Has("from") || (args.Has("fill") && !find))) throw new CliError("--from and --fill are for suggesting roles; name the tiles with --box or --id");
         if (args.Has("layer") && !args.Has("from")) throw new CliError("--layer needs --from <map.tmx>");
         if (given.SelectMany(g => g.Tiles).Concat(removed).GroupBy(i => i).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new CliError($"tile {Gid.TileText(twice.Key)} is given two roles");
+        // A tile has one role stored, which the mirrored one has mirrored. So both can be given only if they agree, or for different slopes.
+        (uint Id, string Role)[] each = [.. given.SelectMany(g => g.Tiles.Select(id => (id, g.Role))), .. removed.Select(id => (id, ""))];
+        foreach (var (at, one) in each.Index())
+            foreach (var other in each[(at + 1)..].Where(o => Gid.WithoutFlips(o.Id) == Gid.WithoutFlips(one.Id)))
+                if (PlainRole(one) != PlainRole(other) || (IsUnder(one.Role) && SlopesIn(one.Role).Intersect(SlopesIn(other.Role)).Any()))
+                    throw new CliError($"tile {Gid.WithoutFlips(one.Id)} is given two roles, {Said(one)} and {Said(other)}. Tiled stores one for both, which the mirrored tile has mirrored");
 
         var flips = editor.Flips;
         var output = new List<string>();
@@ -31,12 +37,12 @@ static class TerrainCommand
             foreach (var id in tiles)
             {
                 if (role == "slope") editor.PutSlope(id);
-                else if (role.StartsWith("under:", StringComparison.Ordinal)) editor.PutUnder(id, [.. role[6..].Split(',').Select(file.ParseId)]);
+                else if (IsUnder(role)) editor.PutUnder(id, [.. SlopesIn(role)]);
                 else editor.Put(id, TerrainRole.Parse(role));
-                output.Add($"{Gid.TileText(id)} {editor.RoleOfTile(id)}{(Gid.FlipsOf(id) != 0 && !role.StartsWith("under:", StringComparison.Ordinal) ? $", since {Gid.WithoutFlips(id)} is {editor.RoleOf(Gid.WithoutFlips(id))}" : "")}");
+                output.Add($"{Gid.TileText(id)} {editor.RoleOfTile(id)}{(Gid.FlipsOf(id) != 0 && !IsUnder(role) ? $", since {Gid.WithoutFlips(id)} is {editor.RoleOf(Gid.WithoutFlips(id))}" : "")}");
             }
         // A tileset stores which slopes have the same tiles below them, so one tile can change where the others go.
-        var asUnder = given.Where(g => g.Role.StartsWith("under:", StringComparison.Ordinal)).SelectMany(g => g.Tiles.Select(id => (Id: id, Slopes: g.Role[6..].Split(',').Select(file.ParseId).Distinct().Order().ToArray()))).ToArray();
+        var asUnder = given.Where(g => IsUnder(g.Role)).SelectMany(g => g.Tiles.Select(id => (Id: id, Slopes: SlopesIn(g.Role).Distinct().Order().ToArray()))).ToArray();
         foreach (var (id, slopes) in editor.Under.Select(u => (u.Key, u.Value)))
         {
             var wanted = asUnder.FirstOrDefault(u => u.Id == id).Slopes ?? before.GetValueOrDefault(id, []);
@@ -62,6 +68,8 @@ static class TerrainCommand
         output.AddRange(Missing(editor.Set(false)));
         output.AddRange(Problems(editor.File, args.Positional[1], editor.Set(false), editor.Set(true), find));
         return string.Join("\n", output);
+
+        IEnumerable<uint> SlopesIn(string role) => role[6..].Split(',').Select(file.ParseId);
 
         // Gives slopes the tiles that fit below them, and returns those that are new there and how many of them aren't sure.
         (HashSet<uint> Placed, int Unsure) FindUnder(uint[] candidates, uint[] slopes, bool needsArt)
@@ -193,12 +201,19 @@ static class TerrainCommand
         return missing.Length == 0 ? [] : [$"no tile yet for: {string.Join(", ", missing)}"];
     }
 
+    static bool IsUnder(string role) => role.StartsWith("under:", StringComparison.Ordinal);
+
+    /// <summary>What the plain tile gets from a role given for it or for the mirrored one.</summary>
+    static string PlainRole((uint Id, string Role) given) => given.Role is "" or "slope" ? given.Role : IsUnder(given.Role) ? "under" : $"{TerrainRole.Parse(given.Role).Flip(Gid.FlipsOf(given.Id))}";
+
+    static string Said((uint Id, string Role) given) => given.Role == "" ? $"--remove {Gid.TileText(given.Id)}" : $"{Gid.TileText(given.Id)}={given.Role}";
+
     static (uint[] Tiles, string Role) ParseRole(TsxFile file, string option)
     {
         var equals = option.IndexOf('=');
         if (equals < 1) throw new CliError($"expected --role <id>[,<id>...]=<role>: {option}");
         var role = option[(equals + 1)..];
-        if (role != "slope" && !role.StartsWith("under:", StringComparison.Ordinal)) TerrainRole.Parse(role);
+        if (role != "slope" && !IsUnder(role)) TerrainRole.Parse(role);
         return ([.. option[..equals].Split(',').Select(file.ParseTile)], role);
     }
 }
