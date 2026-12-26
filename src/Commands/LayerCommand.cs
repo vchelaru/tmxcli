@@ -88,14 +88,16 @@ static class LayerCommand
         var id = editor.TakeId("nextlayerid", map.AnyLayers);
         var lead = editor.ChildLead(map.Element);
         var inner = editor.Deeper(lead);
+        var empty = new uint[map.Width * map.Height];
+        // Tiled puts CSV rows, and the closing tag after them, at the start of the line.
+        var data = map.Layers.LastOrDefault() is { IsCsv: true }
+            ? $"<data encoding=\"csv\">{editor.LineBreak}{Csv.Encode(empty, map.Width, editor.LineBreak)}{editor.LineBreak}</data>"
+            : $"<data encoding=\"base64\" compression=\"gzip\">{editor.Deeper(inner)}{MapEditor.Encode(empty)}{inner}</data>";
         var attributes = $"id=\"{id}\" name=\"{XmlElement.EscapeAttribute(name)}\"";
         editor.Replace(insertAt, insertAt, objects
             ? $"{lead}<objectgroup {attributes}{editor.SelfClose}"
             : $"{lead}<layer {attributes} width=\"{map.Width}\" height=\"{map.Height}\">" +
-              $"{inner}<data encoding=\"base64\" compression=\"gzip\">" +
-              $"{editor.Deeper(inner)}{MapEditor.Encode(new uint[map.Width * map.Height])}" +
-              $"{inner}</data>" +
-              $"{lead}</layer>");
+              $"{inner}{data}{lead}</layer>");
     }
 
     static string FreeName(TmxMap map, string name)

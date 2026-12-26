@@ -33,7 +33,7 @@ static class ResizeCommand
                 for (var y = kept.Top; y < kept.Bottom; y++)
                     for (var x = kept.Left; x < kept.Right; x++)
                         gids[(y + offsetY) * width + x + offsetX] = layer.Gids[y * map.Width + x];
-                editor.WriteCells(layer, gids);
+                editor.WriteCells(layer, gids, width);
             }
             foreach (var group in cutObjects.GroupBy(o => o.Group)) editor.RemoveChildren(group.Key, [.. group.Select(o => o.Element)]);
             foreach (var o in map.Objects.Except(cutObjects))

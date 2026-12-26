@@ -16,18 +16,29 @@ class MapEditor(TmxMap map) : TextEditor(map.Source, map.Element)
     public int SetCells(Layer layer, uint[] gids)
     {
         var changed = gids.Where((g, i) => g != layer.Gids[i]).Count();
-        if (changed > 0) WriteCells(layer, gids);
+        if (changed > 0 && layer.IsCsv)
+        {
+            // Only the changed cells' own text, so the other rows stay as they are however they are laid out.
+            var spans = Csv.CellSpans(map.Source, layer.Element.First("data")!);
+            for (var i = 0; i < gids.Length; i++)
+                if (gids[i] != layer.Gids[i]) Replace(spans[i].Start, spans[i].End, $"{gids[i]}");
+        }
+        else if (changed > 0) WriteCells(layer, gids, map.Width);
         return changed;
     }
 
-    public void WriteCells(Layer layer, uint[] gids)
+    /// <summary>Writes all of a layer's cells in the format it has.</summary>
+    public void WriteCells(Layer layer, uint[] gids, int width)
     {
         var data = layer.Element.First("data")!;
         var old = map.Source[data.ContentStart..data.ContentEnd];
-        var base64 = old.Trim();
-        var start = data.ContentStart + old.IndexOf(base64, StringComparison.Ordinal);
-        Replace(start, start + base64.Length, Encode(gids));
+        var cells = old.Trim();
+        var start = data.ContentStart + old.IndexOf(cells, StringComparison.Ordinal);
+        Replace(start, start + cells.Length, layer.IsCsv ? Csv.Encode(gids, width, Csv.LineBreakOf(old) ?? LineBreak) : Encode(gids));
     }
+
+    /// <summary>The file's line break.</summary>
+    public string LineBreak => Csv.LineBreakOf(map.Source) ?? "\n";
 
     /// <summary>Takes an id for a new layer or object and moves the map's counter past it.</summary>
     /// <param name="counter">"nextlayerid" or "nextobjectid".</param>

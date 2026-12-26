@@ -131,6 +131,8 @@ static class Help
             $$"""
             --add <name>      Add an empty tile layer, or an object group with --objects. A tile layer goes above the topmost tile layer
                               and an object group above everything, unless --above <layer> or --below <layer> is given.
+                              A tile layer is stored in the format of the map's topmost tile layer, CSV or base64+gzip. If the map
+                              has none, it is base64+gzip.
             --rename <name>   Needs --name <new>.
             --move <name>     Needs --above <layer> or --below <layer>.
             --remove, --show, --hide, --lock, --unlock <name>
@@ -252,7 +254,7 @@ static class Help
             Commands:
             {list}
 
-            Supports orthogonal, finite maps with base64+gzip layers. Anything else is refused with a message.
+            Supports orthogonal, finite maps with CSV or base64+gzip layers. Anything else is refused with a message.
             Tile animations in a .tsx are edited with aecli.
             """.ReplaceLineEndings("\n");
     }

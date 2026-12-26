@@ -10,7 +10,7 @@ It is a general Tiled tool, with some support for FlatRedBall games: `render --g
 
 ## Known limits
 
-- Orthogonal, finite maps with base64 + gzip layers and single-image tilesets. Anything else is refused.
+- Orthogonal, finite maps with CSV or base64 + gzip layers and single-image tilesets. Anything else is refused.
 - Tile animations in a `.tsx` are edited with `aecli`. Collision shapes, terrains and tilesets embedded in a map can't be edited.
 - `object` can't rotate objects or edit ones that come from a template.
 - `render --glue` only marks positions; it doesn't draw the items' art or read items from a base screen.

@@ -77,6 +77,10 @@ static class TestFiles
     public static string LayerXml(string name, uint[] gids, string attributes = "", int id = 1) =>
         $" <layer id=\"{id}\" name=\"{name}\" width=\"3\" height=\"2\"{attributes}>\r\n  <data encoding=\"base64\" compression=\"gzip\">\r\n   {Encode(gids)}\r\n  </data>\r\n </layer>\r\n";
 
+    /// <summary>A layer as Tiled writes it in CSV: the rows and the closing tag start at the left edge.</summary>
+    public static string CsvLayerXml(string name, string rows, int id = 1) =>
+        $" <layer id=\"{id}\" name=\"{name}\" width=\"3\" height=\"2\">\r\n  <data encoding=\"csv\">\r\n{rows}\r\n</data>\r\n </layer>\r\n";
+
     public static string SmallMap(string layer, params uint[] gids) => Write(MapXml(LayerXml(layer, gids)));
 
     static string Encode(uint[] gids)

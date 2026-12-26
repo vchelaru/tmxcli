@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -78,20 +79,31 @@ class TmxMap
         var name = element["name"] ?? "";
         var data = element.First("data") ?? throw new CliError($"{File}: layer {Text.Quote(name)} has no <data>");
         var encoding = (data["encoding"] ?? "xml") + (data["compression"] is { Length: > 0 } c ? "+" + c : "");
-        if (encoding != "base64+gzip")
-            throw new CliError($"{File}: layer {Text.Quote(name)} is stored as {encoding}; only base64+gzip is supported. Set Tile Layer Format to \"Base64 (gzip compressed)\" in Tiled's map properties");
+        if (encoding is not ("base64+gzip" or "csv"))
+            throw new CliError($"{File}: layer {Text.Quote(name)} is stored as {encoding}; only csv and base64+gzip are supported. Set Tile Layer Format to \"CSV\" or \"Base64 (gzip compressed)\" in Tiled's map properties");
         if (element["width"] != $"{Width}" || element["height"] != $"{Height}")
             throw new CliError($"{File}: layer {Text.Quote(name)} is {element["width"]}x{element["height"]} but the map is {Width}x{Height}");
+        var gids = encoding == "csv" ? ReadCsv(name, data) : ReadGzip(name, data);
+        if (gids.Length != Width * Height) throw new CliError($"{File}: layer {Text.Quote(name)} holds {gids.Length} cells, expected {Width * Height}");
+        return new(name, element, gids);
+    }
+
+    uint[] ReadCsv(string layer, XmlElement data) => [.. Csv.CellSpans(Source, data).Select(span =>
+        uint.TryParse(Source.AsSpan(span.Start, span.End - span.Start), NumberStyles.None, CultureInfo.InvariantCulture, out var gid) ? gid
+            : throw new CliError($"{File}: layer {Text.Quote(layer)} has damaged tile data: expected a tile number, found \"{Source[span.Start..Math.Min(span.End, span.Start + 20)]}\""))];
+
+    uint[] ReadGzip(string layer, XmlElement data)
+    {
         var raw = new MemoryStream();
         try
         {
             using var gzip = new GZipStream(new MemoryStream(Convert.FromBase64String(Source[data.ContentStart..data.ContentEnd])), CompressionMode.Decompress);
             gzip.CopyTo(raw);
         }
-        catch (Exception e) when (e is FormatException or InvalidDataException) { throw new CliError($"{File}: layer {Text.Quote(name)} has damaged tile data"); }
-        if (raw.Length != Width * Height * 4) throw new CliError($"{File}: layer {Text.Quote(name)} holds {raw.Length / 4} cells, expected {Width * Height}");
+        catch (Exception e) when (e is FormatException or InvalidDataException) { throw new CliError($"{File}: layer {Text.Quote(layer)} has damaged tile data"); }
+        if (raw.Length % 4 != 0) throw new CliError($"{File}: layer {Text.Quote(layer)} has damaged tile data");
         // Tiled stores the cells little-endian, which is what Windows uses.
-        return new(name, element, MemoryMarshal.Cast<byte, uint>(raw.ToArray()).ToArray());
+        return MemoryMarshal.Cast<byte, uint>(raw.ToArray()).ToArray();
     }
 
     /// <summary>A tile layer.</summary>

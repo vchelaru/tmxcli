@@ -78,9 +78,10 @@ public class RefusalTests
     [Fact]
     public void GroupLayers() => Refuses("<group>", "info", Write(MapXml(" <group id=\"1\"/>\r\n")));
 
-    [Fact]
-    public void OtherEncodings() => Refuses("stored as csv",
-        "info", Write(MapXml(LayerXml("L", Empty).Replace("encoding=\"base64\" compression=\"gzip\"", "encoding=\"csv\""))));
+    [Theory]
+    [InlineData("xml", ""), InlineData("base64", " encoding=\"base64\""), InlineData("base64+zlib", " encoding=\"base64\" compression=\"zlib\"")]
+    public void OtherEncodings(string name, string attributes) => Refuses($"layer L is stored as {name}; only csv and base64+gzip are supported",
+        "info", Write(MapXml(LayerXml("L", Empty).Replace(" encoding=\"base64\" compression=\"gzip\"", attributes))));
 
     [Theory]
     [InlineData("needs --group", "--add", "point", "--at", "1,1"), InlineData("--at is required", "--add", "point", "--group", "G")]
