@@ -88,9 +88,40 @@ class Thing
             // Only a little bigger than the box, so a part of the thing rather than something that passes by.
             if (refuse && whole.Width <= box.Width + Math.Max(2, box.Width) && whole.Height <= box.Height + Math.Max(2, box.Height))
                 throw new CliError($"the box {box} cuts through something on {Text.Quote(layer.Name)}, which goes on to {bounds}. Pass --box {whole} for all of it, or name the layers to take with --layer");
+            if (refuse) cells.AddRange(TouchingPart(layer, piece));
         }
         if (cells.Count > 0) Parts.Add((layer, [.. cells.Order()]));
         Leave(layer, cells, "goes on past the box");
+    }
+
+    /// <summary>The cells of a thing that touches something bigger on its layer, such as a tree at the edge of a forest: those with tiles that aren't beside the box, nor elsewhere without the thing.</summary>
+    IEnumerable<int> TouchingPart(Layer layer, List<int> piece)
+    {
+        var rest = piece.Where(i => !IsInBox(i)).GroupBy(i => layer.Gids[i]).ToDictionary(g => g.Key, g => g.Count());
+        // Copies of the thing can touch the same bigger one, so a tile that the rest has too can still be the thing's.
+        var around = BlockPainter.CellsBeside(map, box).Select(i => layer.Gids[Index(i)]).ToHashSet();
+        var inside = piece.Where(i => IsInBox(i) && !around.Contains(layer.Gids[i])).ToArray();
+        var part = inside.Where(i => !rest.ContainsKey(layer.Gids[i]) || !IsElsewhereWithout(layer, i, [.. inside.Select(c => (layer, c))])).ToArray();
+        // The bigger one can have a tile of its own in the box. Other copies of the thing in the map don't have it.
+        if (part.Length > 0)
+        {
+            var copies = part.SelectMany(p => Enumerable.Range(0, layer.Gids.Length).Where(i => i != p && layer.Gids[i] == layer.Gids[p]).Select(i => (X: i % map.Width - p % map.Width, Y: i / map.Width - p / map.Width)))
+                .GroupBy(o => o).Where(g => g.Count() * 2 >= part.Length).Select(g => g.Key).ToArray();
+            var alone = copies.Length == 0 ? [] : part.Where(p => copies.All(o => TileAt(p, o.X, o.Y) != layer.Gids[p])).ToHashSet();
+            // One copy can be of another kind, so then only what touches the bigger one is left.
+            if (copies.Length > 1) part = [.. part.Where(p => !alone.Contains(p))];
+            var others = new Queue<int>(piece.Except(part));
+            while (others.TryDequeue(out var other))
+                foreach (var (_, dx, dy) in BlockPainter.Around)
+                    if (other + dy * map.Width + dx is var next && TileAt(other, dx, dy) != null && alone.Remove(next)) { part = [.. part.Where(p => p != next)]; others.Enqueue(next); }
+        }
+        // What the thing touches repeats its tiles. A tile beside it that doesn't is more of the thing.
+        var beyond = part.SelectMany(i => BlockPainter.Around.Select(a => (X: i % map.Width + a.X, Y: i / map.Width + a.Y))).Where(c => c.X >= 0 && c.Y >= 0 && c.X < map.Width && c.Y < map.Height)
+            .Select(Index).Where(i => !IsInBox(i) && rest.TryGetValue(layer.Gids[i], out var count) && count < 3).ToList();
+        if (beyond.Count > 0) throw new CliError($"the box {box} cuts through something on {Text.Quote(layer.Name)}, which goes on here:\n{BlockPainter.Rows(map, beyond)}\nPass a bigger --box, or name the layers to take with --layer");
+        return part;
+
+        uint? TileAt(int cell, int dx, int dy) => (cell % map.Width + dx, cell / map.Width + dy) is var (x, y) && x >= 0 && y >= 0 && x < map.Width && y < map.Height ? layer.Gids[y * map.Width + x] : null;
     }
 
     /// <summary>
@@ -99,15 +130,19 @@ class Thing
     /// </summary>
     void AddCollision(Layer layer, HashSet<int> art, bool isNamed)
     {
-        var cells = Pieces(layer).SelectMany(p => isNamed || p.All(IsInBox) ? p.Where(IsInBox) : p.Where(i => IsInBox(i) && art.Contains(i) && !GoesThrough(i))).Order().ToList();
+        var cells = Pieces(layer).SelectMany(p => isNamed || p.All(IsInBox) ? p.Where(IsInBox) : p.Where(i => IsInBox(i) && art.Contains(i) && !GoesThrough(layer, i))).Order().ToList();
         if (cells.Count > 0) Parts.Add((layer, cells));
         Leave(layer, cells, "goes on past the box");
+    }
 
-        bool GoesThrough(int i) => (Leaves(i, -1, 0) && Leaves(i, 1, 0)) || (Leaves(i, 0, -1) && Leaves(i, 0, 1));
+    /// <summary>Whether a layer's cells go on through the box from one side to the other at a cell.</summary>
+    bool GoesThrough(Layer layer, int cell)
+    {
+        return (Leaves(-1, 0) && Leaves(1, 0)) || (Leaves(0, -1) && Leaves(0, 1));
 
-        bool Leaves(int i, int dx, int dy)
+        bool Leaves(int dx, int dy)
         {
-            for (var (x, y) = (i % map.Width, i / map.Width); x >= 0 && y >= 0 && x < map.Width && y < map.Height && layer.Gids[y * map.Width + x] != 0; (x, y) = (x + dx, y + dy))
+            for (var (x, y) = (cell % map.Width, cell / map.Width); x >= 0 && y >= 0 && x < map.Width && y < map.Height && layer.Gids[y * map.Width + x] != 0; (x, y) = (x + dx, y + dy))
                 if (!IsInBox(y * map.Width + x)) return true;
             return false;
         }

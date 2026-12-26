@@ -29,7 +29,8 @@ static class Help
         A thing is everything in the box that isn't ground: its cells on all layers, such as a trunk and a treetop, its collision and the
         objects inside the box. Ground is a layer that is filled all around the box; a tile on it counts as part of the thing if it
         differs from the tiles around the box and isn't found elsewhere without the thing. The output lists what was taken and what
-        was left. If the box cuts through the thing, the command stops and names the box that holds all of it.
+        was left. If the box cuts through the thing, the command stops and says where it goes on. A thing may touch something bigger,
+        such as a tree at the edge of a forest: what the forest also has beside the box stays.
         """;
 
     const string Output = """

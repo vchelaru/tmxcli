@@ -59,6 +59,35 @@ public class ThingTests : LetterMaps
     }
 
     [Fact]
+    public void TakesAThingThatTouchesSomethingBiggerOnItsLayer()
+    {
+        // The trunk gh stands against a row of s that crosses the map.
+        const string deco = "ssssssssss/ssssssssss/.gh......./........../..........";
+        Edit("move", Tree(deco, top: ".........."), "--box 1,0,2,3 --to 6,2");
+        Assert.Equal("ssssssssss/ssssssssss/........../........../......gh..", Rows(edited, "Deco"));
+        Assert.Contains("  Deco 4 cells: goes on past the box", output);
+        // Half of the trunk.
+        Assert.Contains("cuts through something on Deco, which goes on here:\n    2: 2\n", Error("move", Tree(deco, top: ".........."), "--box 1,0,1,3 --to 6,2"));
+    }
+
+    [Fact]
+    public void LeavesATileThatOnlyTheWallBesideTheThingHas()
+    {
+        // A wall s goes down at column 2 behind the trunk's h, with a corner tile t in the box. The other tree shows that t isn't the tree's.
+        Edit("move", Map(("Ground", "kkkkkkkkkk/kkkkkkkkkk/kkkkkkkkkk/kkkkkkkkkk/kkkkkkkkkk/kkkkkkkkkk"), ("Deco", "..s......./..t......./.gh...gh../..s......./..s......./..s.......")), "--box 1,1,2,2 --to 5,4");
+        Assert.Equal("..s......./..t......./......gh../..s......./..s......./..s..gh...", Rows(edited, "Deco"));
+    }
+
+    [Fact]
+    public void LeavesALooseTileThatTwoCopiesOfTheThingDontHave()
+    {
+        // t touches only the thing, which stands against the wall s.
+        Edit("move", Map(("Ground", "kkkkkkkkkkkk/kkkkkkkkkkkk/kkkkkkkkkkkk/kkkkkkkkkkkk/kkkkkkkkkkkk/kkkkkkkkkkkk"), ("Deco", "............/.t........../.gh.gh..gh../ssssssssssss/ssssssssssss/............")), "--box 1,1,2,2 --to 4,0");
+        Assert.Equal("............/.t..gh....../....gh..gh../ssssssssssss/ssssssssssss/............", Rows(edited, "Deco"));
+        Assert.Contains("  Deco 1 cells", output);
+    }
+
+    [Fact]
     public void RefusesABoxThatCutsThroughTheThing()
     {
         Assert.Contains("goes on to 1,0,2,2. Pass --box 1,0,2,3 for all of it", Error("move", Tree(), "--box 1,1,2,2 --to 6,2"));
