@@ -16,23 +16,6 @@ static class Help
         horizontally, vertically, diagonally.
         """;
 
-    const string Like = """
-        --like x,y,w,h    The box of an example block. It must fit the block's outer edges exactly. Repeat it to give tiles that the first
-                          block doesn't have; the first that has a tile wins.
-        --from <map.tmx>  The map the example blocks are in, if it isn't <in.tmx>. Both maps must use the same tilesets.
-        --layer <name>    A layer the example is made of. Repeat for more. Without it the art is the visible layer that fills the box
-                          and ends at most of its sides, and the collision comes from the hidden layers, such as GameplayLayer, that do too. The
-                          output names the layers used and those left out.
-        """;
-
-    const string Thing = """
-        A thing is everything in the box that isn't ground: its cells on all layers, such as a trunk and a treetop, its collision and the
-        objects inside the box. Ground is a layer that is filled all around the box; a tile on it counts as part of the thing if it
-        differs from the tiles around the box and isn't found elsewhere without the thing, or if the thing is all around it. The output lists what was taken and what
-        was left, and why, and gives the command that takes the rest if it belongs to the thing. If the box cuts through the thing, the command stops and says where it goes on. A thing may touch something bigger,
-        such as a tree at the edge of a forest: what the forest also has beside the box stays.
-        """;
-
     const string Output = """
         Only the text that has to change is rewritten. <out.tmx> may be the same file as the input. It must sit in a folder
         from which the map's tileset paths still resolve.
@@ -182,83 +165,23 @@ static class Help
             {{Output}}
             """,
             "tmxcli paint Beach.tmx Beach.tmx --terrain Sand --to-layer Ground --at 10,8 --draw '.###.|#####|##.##'"),
-        new("block",
-            "Paint a block of terrain, such as a hill or platform, at any size in the style of one already in a map",
-            "tmxcli block <in.tmx> <out.tmx> --like x,y,w,h... --box x,y,w,h [--from <map.tmx>] [--to-layer <name>] [--open <sides>] [--no-join] [--layer <name>]...",
-            $$"""
-            Corners, edges, inside and collision come from the example, so no tile ids are needed. A 3x3 example is enough for any bigger
-            box if it is a rectangle with an edge on every side: its middle row and column are repeated. A size the example has no tiles for
-            is refused; a pillar one cell wide or a strip one cell high usually needs an example that is that thin too.
-            An example can also have an irregular outline, such as a pond or a patch of sand: give the box around the whole patch. Each cell
-            then gets the tile of a cell with the same sides and inner corners. One patch seldom has them all, so give several --like boxes;
-            when tiles are missing, the command names other patches in the map that have them. For an irregular shape or
-            slopes use "tmxcli paint". An exact copy of a patch is "tmxcli copy" without --layer.
-            {{Like}}
-            --box x,y,w,h     Where to paint, at any size. An example without a bottom edge, such as a hill, needs a box that reaches the ground.
-            --to-layer <name> The layer to paint the art on, if it isn't the one the example's art is on. Collision stays on its own layer.
-            --open <sides>    Sides to leave without an edge because the block runs into something there: left, right, top, bottom, or
-                              several with commas. The output says when a side has an edge against other tiles.
-            --no-join         Give the block all its edges, and leave the terrain beside it alone. For a block that should look separate
-                              from one it touches, or that ends at the border of the map.
-            Terrain of the same tiles that the block touches on its own layer grows together with it: edges between them go away, on both
-            sides. Inner corners get the plain inside tile, or their own tile if a patch with an irregular outline has it. An example with a plain bottom, such as a hill that stands in the ground, gives
-            blocks without a bottom edge. There is no edge at the border of the map either, if the example shows how that looks and
-            without --no-join.
-            To let a block overlap other terrain without joining, as a hill in front of the ground, put it on a layer of its own.
-
-            Example: a level's hill is at 17,16 and 3x3 cells big. Make one of 6x6 that stands in the ground, look at it, and move it:
-              tmxcli block Level1.tmx Level1.tmx --like 17,16,3,3 --box 50,13,6,6
-              tmxcli render Level1.tmx look.png --box 45,10,16,10 --collision --scale 2
-              tmxcli move Level1.tmx Level1.tmx --box 50,13,6,6 --to 46,12,8,7
-            {{Coords}}
-            {{Output}}
-            """,
-            "tmxcli block Level1.tmx Level1.tmx --like 17,16,3,3 --box 50,13,6,6"),
-        new("cut",
-            "Cut a pit or gap into terrain and give the terrain around it edges",
-            "tmxcli cut <in.tmx> <out.tmx> --box x,y,w,h --like x,y,w,h... [--from <map.tmx>] [--to-layer <name>] [--layer <name>]...",
-            $$"""
-            Empties the box on every layer that has terrain in it, whichever layer the example is on, and on the collision layers, so that
-            art and collision go together. Terrain is the example's tiles and those that have collision nearly everywhere in the map;
-            layers with only background or decoration in the box are left alone. The terrain beside the box gets the edge tiles that the
-            examples show, so each kind of terrain that is cut through needs an example block with that edge. The output lists cells for
-            which none has one; run the command again with one more --like to finish those.
-            {{Like}}
-            --to-layer <name> Cut the art of only this layer. Where another layer still has terrain in the box, the collision stays.
-                              Needed only when the command can't tell which layer has the terrain.
-            {{Coords}}
-            {{Output}}
-            """,
-            "tmxcli cut Level1.tmx Level1.tmx --box 41,17,4,3 --like 17,16,3,3 --like 10,14,4,5"),
         new("move",
-            "Move a thing such as a tree, with all its layers and objects, or move and resize a block of terrain",
-            "tmxcli move <in.tmx> <out.tmx> --box x,y,w,h --to x,y[,w,h] [--under <old.tmx>] [--like x,y,w,h...] [--from <map.tmx>] [--open <sides>] [--no-join] [--layer <name>]...",
+            "Move a box of one or several layers",
+            "tmxcli move <in.tmx> <out.tmx> --layer <name>... --box x,y,w,h --to x,y",
             $$"""
-            {{Thing}}
-            Collision is moved with the thing, and ground that is solid elsewhere in the map gets its collision back.
-            --box x,y,w,h     Around the thing. For a block of terrain with collision, such as a hill or platform, the box must fit its
-                              outer edges exactly, without the part of the ground it stands on.
-            --to x,y[,w,h]    The new place, and for a block of terrain its new size if that changes. A block is painted there as
-                              "tmxcli block" does; things in the box, such as a ladder, go along if the size stays.
-            --under <old.tmx> The map as it was before the block was painted, for example from "git show", in any folder. What it has there is put back.
-                              Without it the block's own layer is left empty there, and collision under the block is put back where
-                              the same art beside it in the row, or in the rest of the map, shows what it is. The output lists what was put back and what is unknown.
-            --open, --no-join As in "tmxcli block".
-            {{Like}}
-            For move, --like only adds tiles that the block itself lacks, and --layer also moves only the parts of a thing on those layers.
-            A block on a layer of its own can be moved without loss; one painted into the ground's layer leaves a hole.
+            Does what cutting a selection and pasting it does in Tiled: the box is emptied, and its filled cells are put down with the
+            top-left cell at --to. Empty cells of the box leave what is there. Prints the cells changed per layer.
+            --layer <name>    Repeat for more.
+            Objects stay; those in the box are named. "tmxcli object --set" moves one.
             {{Coords}}
             {{Output}}
             """,
-            "tmxcli move Level1.tmx Level1.tmx --box 50,13,6,6 --to 46,12,8,7"),
+            "tmxcli move Level1Map.tmx Level1Map.tmx --layer Ground --layer GameplayLayer --box 50,13,6,6 --to 46,12"),
         new("copy",
-            "Copy a thing such as a tree, or a box of one, several or all layers, within a map or from another map",
-            "tmxcli copy <in.tmx> <out.tmx> [--layer <name>... | --all-layers | --map-layer <from>=<to>...] --box x,y,w,h --to x,y [--objects] [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
+            "Copy a box of one, several or all layers, within a map or from another map",
+            "tmxcli copy <in.tmx> <out.tmx> (--layer <name>... | --all-layers | --map-layer <from>=<to>...) --box x,y,w,h --to x,y [--objects] [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
             $$"""
-            Without --layer, --all-layers or --map-layer it copies the thing in the box:
-            {{Thing}}
-            With one of those it reads --box from each layer and writes it with its top-left cell at --to. Flips are kept, and empty cells
-            overwrite too. Prints the cells changed per layer.
+            Reads --box from each layer and writes it with its top-left cell at --to. Flips are kept, and empty cells overwrite too. Prints the cells changed per layer.
             --layer <name>       Repeat for more. Each is written to the layer of the same name.
             --all-layers         Every tile layer of the map the box is read from, hidden ones such as GameplayLayer included. The
                                  command fails if <in.tmx> lacks one of the layers.
@@ -356,7 +279,7 @@ static class Help
             "Run several edit commands, one per line of a file or stdin, on one map",
             "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)\n       tmxcli batch <new.tmx> (--file <path> | --stdin), with new-map as the first line",
             $$"""
-            Each line is a set, replace, paint, block, cut, move, copy, layer, resize, insert, object or map-tileset command without "tmxcli" and without the map paths:
+            Each line is a set, replace, paint, move, copy, layer, resize, insert, object or map-tileset command without "tmxcli" and without the map paths:
               copy --all-layers --box 42,38,21,8 --to 42,24
               set --layer "Object Layer" --at 3,4 --clear
             To make a new map, give only its path and start with a line such as: new-map --like Level1.tmx --size 60,20

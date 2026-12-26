@@ -35,9 +35,9 @@ record MapObject(XmlElement Group, XmlElement Element)
         }
     }
 
-    /// <summary>Whether it is on, in or touching a box of cells, such as an enemy that stands on a platform.</summary>
-    public bool IsOn(TmxMap map, CellBox box) => Bounds is var (left, top, right, bottom) && right > box.Left * map.TileWidth && left < box.Right * map.TileWidth
-        && bottom >= box.Top * map.TileHeight && top < box.Bottom * map.TileHeight;
+    /// <summary>Whether any of it is in a box of cells.</summary>
+    public bool IsIn(TmxMap map, CellBox box) => Bounds is var (left, top, right, bottom) && right > box.Left * map.TileWidth && left < box.Right * map.TileWidth
+        && bottom > box.Top * map.TileHeight && top < box.Bottom * map.TileHeight;
 
     public static (double X, double Y)[] ParsePoints(string points) => [.. points.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(Num.ParsePair)];
 
