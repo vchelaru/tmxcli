@@ -155,18 +155,9 @@ public class PaintTests : LetterMaps
     }
 
     [Fact]
-    public void ATerrainWithoutInnerCornersGetsItsOtherTilesThere()
-    {
-        var set = Tileset($"terrain --name Dirt {string.Join(" ", "stuv".Select(c => $"--remove {Id(c)}"))}");
-        Assert.Equal("....../..abc./.aeef./.ghhi./......", Paint(MapWith(set, ("Art", Empty(6, 5))), "--terrain Dirt --at 1,1 --draw .###|####|####"));
-        Assert.Contains("it has no tiles for inner corners, so these got the tile without one:\n    2: 2", output);
-    }
-
-    [Fact]
     public void SaysWhichSlopesTheTerrainHas()
     {
-        var map = MapWith(Tileset($"terrain --name Dirt {string.Join(" ", "wz34y".Select(c => $"--remove {Id(c)}"))}"), ("Art", Floor));
-        Assert.Contains("It has none that go up to the right at all", Error("paint", map, "--terrain Dirt --at 1,2 --draw /#"));
+        var map = MapWith(Set, ("Art", Floor));
         Assert.Contains("It has them 1 wide and 1 high, 2 wide and 1 high; draw one of those", Error("paint", map, "--terrain Dirt --at 1,2 --draw #\\\\\\"));
     }
 

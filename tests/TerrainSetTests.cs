@@ -6,7 +6,7 @@ namespace TmxCli.Tests;
 /// <summary>tile --shape and --polygon, terrain, and tileset --picture.</summary>
 public class TerrainSetTests
 {
-    const uint Earth = 0x805020ff, Dot = 0xa06030ff, Moss = 0x20a020ff, MutedMoss = 0x606a58ff, MutedEarth = 0x685c50ff;
+    const uint Earth = 0x805020ff, Dot = 0xa06030ff, Moss = 0x20a020ff;
 
     /// <summary>
     /// A tileset of tiles 12 wide and 8 high, 4 columns and 3 rows, of earth with a moss edge:

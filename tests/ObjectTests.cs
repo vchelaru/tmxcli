@@ -62,7 +62,7 @@ public class ObjectTests
     }
 
     [Fact]
-    public void CopiesAnObjectWithAllItHasButItsName()
+    public void CopiesAnObjectWithAllItHas()
     {
         const string enemy = "  <object id=\"3\" name=\"Bob\" gid=\"2147483650\" x=\"0\" y=\"2\" width=\"2\" height=\"2\">\r\n   <properties>\r\n    <property name=\"Hp\" type=\"int\" value=\"5\"/>\r\n   </properties>\r\n  </object>\r\n";
         var copy = enemy.Replace("id=\"3\" name=\"Bob\"", "id=\"6\" name=\"Bob\"").Replace("x=\"0\" y=\"2\"", "x=\"4\" y=\"4\"");
