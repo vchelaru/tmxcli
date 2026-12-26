@@ -34,4 +34,22 @@ public class CheckAgainstTests : LetterMaps
         Cli.Run("set", edited, edited, "--layer", "Collision", "--at", "2,9", "--clear");
         Assert.Contains("terrain without collision: 1 cells", Check(edited));
     }
+
+    [Theory]
+    // The wall ends at the insert, so the new cells continue only what is left of it.
+    [InlineData("XX....../", "--columns 1 --at 2", "")]
+    // The columns differ only in where their wall is.
+    [InlineData("X......./.X....../", "--columns 1 --at 1", "--rows 1 --at 5")]
+    public void NewCellsThatContinueAnOldWallAreNotNew(string wall, string first, string second)
+    {
+        var rows = 8 - wall.Count(c => c == '/');
+        var old = Map(("Ground", string.Concat(Enumerable.Repeat("~~~~~~~~/", 8)) + "kkkkkkkk"), ("Collision", wall + string.Concat(Enumerable.Repeat("......../", rows)) + "XXXXXXXX"));
+        Edit("insert", old, first);
+        if (second != "")
+        {
+            Cli.Run(["insert", edited, edited, .. second.Split(' ')]);
+            Cli.Run("set", edited, edited, "--layer", "Collision", "--at", "1,0", "--type", "SolidCollision");
+        }
+        Assert.StartsWith($"new since {old}: 0 cells", Cli.Run("check", edited, "--against", old));
+    }
 }

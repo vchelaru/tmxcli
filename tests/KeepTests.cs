@@ -21,6 +21,7 @@ public class KeepTests : LetterMaps
         Assert.Equal("XXXXXXXXXXXX/" + string.Concat(Enumerable.Repeat("X..........X/", 8)) + "XXXXXXXXXXXX", Rows(made, "Collision"));
         var sky = Rows(made, "Sky").Split('/');
         Assert.Equal((10, "ssssssssssss", "tttttttttttt"), (sky.Length, sky[0], sky[9]));
+        Assert.DoesNotContain(".", Rows(made, "Sky"));
         Assert.Contains("kept whole: Sky\nkept border: left 1, top 1, right 1, bottom 1 cells", text);
     }
 
@@ -53,5 +54,12 @@ public class KeepTests : LetterMaps
         Assert.Contains("give <in.tmx> and <out.tmx>", Assert.Throws<CliError>(() => Cli.Run("batch", made, "--file", Write("set --layer A --at 0,0 --clear", ".txt"))).Message);
         Assert.Contains("only be the first line", Assert.Throws<CliError>(() => Cli.Run("batch", like, made, "--file", Write($"insert --rows 1 --at 1\nnew-map --like {like}", ".txt"))).Message);
         Assert.False(File.Exists(made));
+    }
+
+    [Fact]
+    public void ASmallerMapKeepsThingsWhole()
+    {
+        Cli.Run("new-map", made, "--like", Map(("Deco", "....adda.....")), "--size", "12,1", "--keep-layer", "Deco");
+        Assert.Contains("adda", Rows(made, "Deco"));
     }
 }

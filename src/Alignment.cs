@@ -18,10 +18,10 @@ class Alignment
                 // While the rows are unknown too, columns with the same tiles are alike wherever these are.
                 : Match(map.Width, old.Width, (x, was) => pairs.Sum(p => Common(Enumerable.Range(0, map.Height).Select(y => p.New[y * map.Width + x]), Enumerable.Range(0, old.Height).Select(y => p.Old[y * old.Width + was]))));
         if (map.Height == old.Height) return;
-        rows = Match(map.Height, old.Height, (y, was) => pairs.Sum(p => Enumerable.Range(0, map.Width).Count(x => columns[x] >= 0 && IsSame(p.New[y * map.Width + x], p.Old[was * old.Width + columns[x]]))));
+        rows = Match(map.Height, old.Height, (y, was) => pairs.Sum(p => Enumerable.Range(0, map.Width).Count(x => columns[x] >= 0 && p.New[y * map.Width + x] == p.Old[was * old.Width + columns[x]])));
         if (map.Width != old.Width) columns = Match(map.Width, old.Width, AlikeColumns);
 
-        int AlikeColumns(int x, int was) => pairs.Sum(p => Enumerable.Range(0, map.Height).Count(y => rows[y] >= 0 && IsSame(p.New[y * map.Width + x], p.Old[rows[y] * old.Width + was])));
+        int AlikeColumns(int x, int was) => pairs.Sum(p => Enumerable.Range(0, map.Height).Count(y => rows[y] >= 0 && p.New[y * map.Width + x] == p.Old[rows[y] * old.Width + was]));
     }
 
     /// <summary>The cells of the old map that a cell was, or for a new one those it continues: the closest old ones on both sides.</summary>
@@ -37,18 +37,16 @@ class Alignment
         return [.. layer.Gids.Select(g => names[g])];
     }
 
-    static bool IsSame(string a, string b) => a == b && a != "empty";
-
     static int Common(IEnumerable<string> a, IEnumerable<string> b)
     {
         var counts = b.CountBy(t => t).ToDictionary();
-        return a.CountBy(t => t).Where(t => t.Key != "empty").Sum(t => Math.Min(t.Value, counts.GetValueOrDefault(t.Key)));
+        return a.CountBy(t => t).Sum(t => Math.Min(t.Value, counts.GetValueOrDefault(t.Key)));
     }
 
     /// <summary>The old line of each new one, or -1, in order, so that the pairs are alike in as many cells as possible.</summary>
     static int[] Match(int count, int oldCount, Func<int, int, int> alike)
     {
-        // An empty line is worth something too, so that as many lines as possible have a pair.
+        // Lines that are alike in nothing are worth something too, so that as many as possible have a pair.
         var score = new int[count, oldCount];
         var best = new int[count + 1, oldCount + 1];
         for (var i = count - 1; i >= 0; i--)
