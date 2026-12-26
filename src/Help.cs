@@ -281,24 +281,86 @@ static class Help
             {{Output}}
             """,
             "tmxcli batch Level1Map.tmx Level1Map.tmx --file edits.txt"),
+        new("new-map",
+            "Make an empty map with the layers and tilesets of another map, or from scratch",
+            "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--tileset <set.tsx>]...",
+            """
+            Takes the other map's settings, properties, tilesets, layers and object groups, without any tiles or objects. <out.tmx> must be new.
+            --size w,h             In cells. The other map's size by default.
+            --tileset <set.tsx>    Also use this tileset. Repeat for more. Its tiles must be the size of the map's cells.
+            For a game that has no map yet, give --size, --tileset and one or more --layer <name>, back to front, instead of --like.
+            """,
+            "tmxcli new-map Level3.tmx --like Level1.tmx --size 60,20 --tileset Cave.tsx"),
+        new("new-tileset",
+            "Make a .tsx tileset from a PNG",
+            "tmxcli new-tileset <image.png> <out.tsx> --tile-size w,h [--margin <n>] [--spacing <n>] [--name <text>]",
+            """
+            --tile-size w,h    In pixels, the size of the cells of the maps that will use it.
+            --margin <n>       Pixels before the first tile, at the left and at the top.
+            --spacing <n>      Pixels between tiles.
+            --name <text>      The file's name by default.
+            Refuses a sheet whose pieces don't start on that one grid and lists them; cut such a sheet up first. <out.tsx> must be new, and
+            stores the image's path from its own folder.
+            Then "tmxcli tile" gives tiles their type and collision, "tmxcli terrain" says which are edges, corners and slopes, and
+            "tmxcli tileset --picture" shows it all.
+            """,
+            "tmxcli new-tileset Cave.png Cave.tsx --tile-size 16,16"),
         new("tileset",
-            "List a .tsx tileset's tiles that have a type, probability, animation, collision shape or custom property",
-            "tmxcli tileset <set.tsx> [--id <id>]... [--type <type>]",
-            "\"animated\" marks the tile that holds an animation; \"aecli describe <set.tsx>\" shows and \"aecli edit\" changes its frames.",
-            "tmxcli tileset StandardTileset.tsx --type SolidCollision"),
+            "List or draw a .tsx tileset's tiles with their type, collision shape, terrain role, animation and properties",
+            "tmxcli tileset <set.tsx> [--picture <out.png>] [--box x,y,w,h]... [--id <id>]... [--type <type>]",
+            """
+            Lists the tiles that have any of these. "animated" marks the tile that holds an animation; "aecli describe <set.tsx>" shows and
+            "aecli edit" changes its frames. "Grass=top-left" is the tile's role in the terrain Grass, as "tmxcli terrain --help" explains them;
+            a list of eight numbers is a terrain made in Tiled that isn't in those terms.
+            --picture <out.png>   Draw the tileset enlarged instead: every tile with its id, its collision shape in the color of its type, a
+                                  yellow line on each side where its terrain ends and a yellow square in an inner corner.
+            --box x,y,w,h         Only these tiles, in columns and rows of the image.
+            """,
+            "tmxcli tileset Cave.tsx --picture cave-check.png"),
         new("tile",
-            "Change the type, probability or custom properties of tiles in a .tsx tileset",
-            "tmxcli tile <in.tsx> <out.tsx> --id <id> [--id <id>]... [options]",
+            "Change the type, collision shape, probability or custom properties of tiles in a .tsx tileset",
+            "tmxcli tile <in.tsx> <out.tsx> (--id <id> | --box x,y,w,h)... [options]",
             $$"""
             The change applies to every map that uses the tileset.
+            --box x,y,w,h                 All tiles in a box of the image, in columns and rows of tiles. Repeat for more, also with --id.
             --type <text>                 "" clears it.
+            --shape <name>                The collision shape of each of the tiles: full, top-half, bottom-half, left-half, right-half or none.
+                                          "auto" suggests one from the visible pixels, for each tile by itself: the whole tile, or the part on
+                                          one side of a straight line, at any angle. It says how well each fits and leaves out those that don't.
+            --polygon "x,y x,y x,y ..."   The corners of a convex shape in pixels, Y down, from the tile's corner. With a --box it is drawn over the
+                                          whole box and each tile gets its part, so one polygon makes a slope that is several tiles long.
             --probability <number>        How often Tiled's random and terrain painting picks the tile. 1 is normal.
             {{Property}}
-            The properties Name and ParentId are refused: aecli keeps animation names and groups in them. Use aecli for animations.
+            A shape replaces all shapes that the tile has. The properties Name and ParentId are refused: aecli keeps animation names and groups
+            in them. Use aecli for animations.
             Only the text that has to change is rewritten. <out.tsx> may be the same file as the input. It must sit in a folder from which
             the image path still resolves.
             """,
-            "tmxcli tile StandardTileset.tsx StandardTileset.tsx --id 42 --id 43 --type SolidCollision"),
+            "tmxcli tile Cave.tsx Cave.tsx --box 4,2,4,1 --type SolidCollision --polygon \"0,16 64,0 64,16\""),
+        new("terrain",
+            "Say which tiles are the edges, corners, inside and slopes of a terrain, or have it suggested",
+            "tmxcli terrain <in.tsx> <out.tsx> --name <terrain> [(--box x,y,w,h | --id <id>)... [--from <map.tmx> [--layer <name>]...] [--fill <id>]] [--role <ids>=<role>]... [--remove <id>]...",
+            """
+            The roles are stored as Tiled's own terrain sets, which Tiled's terrain brush uses too.
+            --name <terrain>        Such as Grass. A terrain that isn't there is added.
+            --box, --id             The terrain's tiles, in columns and rows of the image or by id. Each one without a role gets one suggested; those
+                                    that have one keep it. A tile whose collision shape is sloped becomes a slope, so set the shapes first.
+            --from <map.tmx>        Suggest from how a map uses the tiles, which is surer than the art. Tiles it doesn't use go by the art. Give all
+                                    the tiles that the terrain is made of, since a cell with any other tile counts as outside it.
+            --layer <name>          Look only at this layer of that map. Repeat for more.
+            --fill <id>             The plain inside tile that the art is compared with, if the wrong one was picked.
+            --role <ids>=<role>     Set the role of a tile, or of several: --role 12,13=top. Repeat for more. Roles:
+              fill                    inside, with the terrain on all sides
+              top, left, top-left     the sides where the terrain ends, so top-left is an outer corner and left-right a pillar's middle
+              inner-top-left          the terrain is on all four sides, but not in the cell up and to the left. Join with +: top+inner-bottom-left
+              slope                   its collision shape tells the height at each side
+              under:<id>[,<id>...]    goes below those slopes, whose art reaches into it
+            --remove <id>           Take a tile out of the terrain. Repeat for more.
+            Each suggestion says what it comes from, and CHECK when that isn't clear. Look at "tmxcli tileset --picture" afterwards.
+            Slopes are in a set of their own, "<terrain> slopes", so that Tiled's brush doesn't mix them with corners.
+            Only the text that has to change is rewritten.
+            """,
+            "tmxcli terrain Cave.tsx Cave.tsx --name Rock --box 0,0,6,3 --role 14=inner-top-left"),
         new("diff",
             "List the cells that differ between two maps or two areas, per layer",
             "tmxcli diff <a.tmx> <b.tmx> [--box x,y,w,h [--to x,y] [--mirror h|v]] [--collision [--layers <changes>] [--type <type>]...] [--engine frb1|frb2]",

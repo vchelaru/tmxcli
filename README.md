@@ -6,14 +6,19 @@ Run `tmxcli --help` for the command list and `tmxcli <command> --help` for each 
 
 Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude: [`.claude/skills/tmxcli/SKILL.md`](.claude/skills/tmxcli/SKILL.md), which also ships in the release zip.
 
-`block`, `cut` and `move` edit terrain as shapes: they take corners, edges and collision from a block that is already in a map, so no tile ids or Tiled terrain sets are needed. `check` lists cells where art and collision disagree.
+`block`, `cut` and `move` edit terrain as shapes: they take corners, edges and collision from a block that is already in a map, so no tile ids or Tiled terrain sets are needed.
+
+`new-tileset`, `tile`, `terrain` and `new-map` start from an image: they make a tileset, give its tiles types and collision shapes, and store which tiles are the edges, corners, inside and slopes of a terrain as Tiled terrain sets. Shapes and roles can be suggested from the art; `tileset --picture` shows them all for checking. `check` lists cells where art and collision disagree.
 
 It is a general Tiled tool, with some support for FlatRedBall games: `render --glue` reads Glue screens, and `--collision` makes shapes from `*Collision` tile types the way FlatRedBall 1 or 2 does, whichever the map's project uses.
 
 ## Known limits
 
 - Orthogonal, finite maps with CSV or base64 + gzip layers and single-image tilesets. Anything else is refused.
-- Tile animations in a `.tsx` are edited with `aecli`. Collision shapes, terrains and tilesets embedded in a map can't be edited.
+- Tile animations in a `.tsx` are edited with `aecli`. Tilesets embedded in a map can't be edited.
+- `tile` gives a tile one collision shape, replacing any it has. `terrain` edits terrain sets of the type mixed with one terrain; others are listed only.
+- `tile --shape auto` can't see a slope drawn in front of more ground, since the whole tile is painted. Give those with `--polygon`.
+- `block` doesn't use the terrain sets yet.
 - `object` can't rotate objects or edit ones that come from a template.
 - `render --glue` only marks positions; it doesn't draw the items' art or read items from a base screen.
 - `--collision` covers tile layers only. FlatRedBall 2 also makes collision from objects; the output says when a map has some.

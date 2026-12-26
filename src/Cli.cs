@@ -20,8 +20,11 @@ static class Cli
         ["objects"] = ObjectsCommand.Run,
         ["object"] = ObjectCommand.Command.Run,
         ["batch"] = BatchCommand.Run,
+        ["new-map"] = NewMapCommand.Run,
+        ["new-tileset"] = NewTilesetCommand.Run,
         ["tileset"] = TilesetCommand.Run,
         ["tile"] = TileCommand.Run,
+        ["terrain"] = TerrainCommand.Run,
         ["diff"] = DiffCommand.Run,
         ["check"] = CheckCommand.Run,
     };

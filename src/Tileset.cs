@@ -36,8 +36,7 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
         var image = tileset.First("image") ?? throw new CliError($"{file}: tileset {Text.Quote(Name)} has no single image; image-collection tilesets are not supported");
         if (tileset["tilewidth"] != $"{tileWidth}" || tileset["tileheight"] != $"{tileHeight}")
             throw new CliError($"{file}: tileset {Text.Quote(Name)} has {tileset["tilewidth"]}x{tileset["tileheight"]} tiles but the map grid is {tileWidth}x{tileHeight}");
-        if ((tileset["margin"] ?? "0") != "0" || (tileset["spacing"] ?? "0") != "0" || tileset.First("tileoffset") != null)
-            throw new CliError($"{file}: tileset margin, spacing and tile offset are not supported");
+        if (tileset.First("tileoffset") != null) throw new CliError($"{file}: a tileset with a tile offset is not supported");
 
         var types = new Dictionary<uint, string>();
         var firstFrames = new Dictionary<uint, uint>();
@@ -50,11 +49,12 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
             if (tile.First("animation")?.First("frame") is { } frame) firstFrames[id] = uint.Parse(frame["tileid"]!);
             if (tile.First("objectgroup") is { } group && group.All("object").Select(o => new MapObject(group, o)).ToArray() is { Length: > 0 } shapes) objects[id] = shapes;
         }
-        return new(uint.Parse(tileset["tilecount"]!), uint.Parse(tileset["columns"]!), Resolve(file, image["source"]!), types, firstFrames, objects);
+        return new(uint.Parse(tileset["tilecount"]!), uint.Parse(tileset["columns"]!), Resolve(file, image["source"]!), types, firstFrames, objects,
+            int.Parse(tileset["margin"] ?? "0"), int.Parse(tileset["spacing"] ?? "0"));
     }
 }
 
 /// <param name="Types">Collision or other type by tile id, for tiles that have one.</param>
 /// <param name="FirstFrames">The tile an animated tile shows first, by tile id.</param>
 /// <param name="Objects">The collision shapes by tile id, for tiles that have some.</param>
-record TilesetDetails(uint Count, uint Columns, string Image, Dictionary<uint, string> Types, Dictionary<uint, uint> FirstFrames, Dictionary<uint, MapObject[]> Objects);
+record TilesetDetails(uint Count, uint Columns, string Image, Dictionary<uint, string> Types, Dictionary<uint, uint> FirstFrames, Dictionary<uint, MapObject[]> Objects, int Margin, int Spacing);

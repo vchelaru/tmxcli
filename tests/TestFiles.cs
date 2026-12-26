@@ -99,5 +99,17 @@ static class TestFiles
         return [.. raw.ToArray().Chunk(4).Select(b => BitConverter.ToUInt32(b))];
     }
 
+    /// <summary>A new PNG next to the small maps.</summary>
+    /// <param name="color">0xRRGGBBAA by x and y.</param>
+    public static string Png(int width, int height, Func<int, int, uint> color)
+    {
+        var data = new byte[width * height * 4];
+        for (var i = 0; i < width * height; i++) System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(i * 4), color(i % width, i / width));
+        var file = NewSmallPath(".png");
+        using var png = File.Create(file);
+        new ImageWriter().WritePng(data, width, height, StbImageWriteSharp.ColorComponents.RedGreenBlueAlpha, png);
+        return file;
+    }
+
     public static ImageResult ReadPng(string file) => ImageResult.FromMemory(File.ReadAllBytes(file), StbImageSharp.ColorComponents.RedGreenBlueAlpha);
 }

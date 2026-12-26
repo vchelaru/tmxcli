@@ -106,7 +106,7 @@ public class RefusalTests
         Refuses(message, option == "--size" ? ["resize", map, output, option, value] : ["resize", map, output, "--size", "4,4", option, value]);
 
     [Theory]
-    [InlineData("--id is required", "--type", "A"), InlineData("from 0 to 3", "--id", "4", "--type", "A"), InlineData("give --type", "--id", "0")]
+    [InlineData("--id or --box is required", "--type", "A"), InlineData("from 0 to 3", "--id", "4", "--type", "A"), InlineData("give --type", "--id", "0")]
     [InlineData("0 or more", "--id", "0", "--probability", "-1"), InlineData("aecli", "--id", "0", "--prop", "Name=x"), InlineData("aecli", "--id", "0", "--remove-prop", "ParentId")]
     public void TileEditsThatMakeNoSense(string message, params string[] args) => Refuses(message, ["tile", SmallTileset, NewSmallPath(".tsx"), .. args]);
 

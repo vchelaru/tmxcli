@@ -138,7 +138,7 @@ class Canvas(TmxMap map, CellBox box)
             var details = tileset.Details;
             var tile = details.FirstFrames.GetValueOrDefault(id, id);
             var image = canvas.ImageOf(tileset);
-            (left, top) = ((int)(tile % details.Columns) * width, (int)(tile / details.Columns) * height);
+            (left, top) = (details.Margin + (int)(tile % details.Columns) * (width + details.Spacing), details.Margin + (int)(tile / details.Columns) * (height + details.Spacing));
             if (left + width > image.Width || top + height > image.Height) throw new CliError($"tile {map.TileName(gid)} is outside its image {details.Image}");
             (Pixels, imageWidth) = (image.Data, image.Width);
         }

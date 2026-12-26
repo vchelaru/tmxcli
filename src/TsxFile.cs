@@ -7,21 +7,46 @@ class TsxFile
     public string Source { get; }
     public XmlElement Element { get; }
     public uint Count { get; }
+    public int Columns { get; }
+    public int TileWidth { get; }
+    public int TileHeight { get; }
+    public int Margin { get; }
+    public int Spacing { get; }
     public string TypeAttribute => TmxMap.TypeAttributeOf(Element, Tiles.Values);
     /// <summary>By id, in file order. Tiled lists only tiles that have something besides their picture.</summary>
     public Dictionary<uint, XmlElement> Tiles { get; } = [];
 
-    public TsxFile(string file)
+    public TsxFile(string file) : this(file, TmxMap.ReadText(file)) { }
+
+    /// <param name="source">The file's text, saved or not.</param>
+    public TsxFile(string file, string source)
     {
         File = file;
-        Source = TmxMap.ReadText(file);
+        Source = source;
         Element = XmlElement.Parse(Source, file);
         if (Element.Name != "tileset") throw new CliError($"{file}: not a .tsx tileset");
         if (Element.First("image") == null) throw new CliError($"{file}: image-collection tilesets are not supported");
         Count = uint.Parse(Element["tilecount"]!);
+        Columns = Math.Max(1, int.Parse(Element["columns"] ?? "1"));
+        (TileWidth, TileHeight) = (int.Parse(Element["tilewidth"]!), int.Parse(Element["tileheight"]!));
+        (Margin, Spacing) = (int.Parse(Element["margin"] ?? "0"), int.Parse(Element["spacing"] ?? "0"));
         foreach (var tile in Element.All("tile"))
             if (!Tiles.TryAdd(uint.Parse(tile["id"]!), tile)) throw new CliError($"{file}: tile {tile["id"]} is listed twice");
     }
+
+    /// <summary>The tiles that --id and --box name, in id order.</summary>
+    public uint[] ParseIds(Arguments args) => [.. (args.GetAll("id") ?? []).Select(ParseId).Concat((args.GetAll("box") ?? []).SelectMany(b => IdsIn(ParseBox(b)))).Distinct().Order()];
+
+    /// <summary>A box of tiles on the image.</summary>
+    public CellBox ParseBox(string box)
+    {
+        var rows = (int)(Count + Columns - 1) / Columns;
+        if (box.Split(',').Select(p => int.TryParse(p, out var n) ? n : -1).ToArray() is not [>= 0 and var x, >= 0 and var y, > 0 and var w, > 0 and var h])
+            throw new CliError($"expected --box x,y,w,h in whole tiles of the image, w and h > 0: {box}");
+        return x + w <= Columns && y + h <= rows ? new(x, y, x + w, y + h) : throw new CliError($"box {box} is outside the tileset, which is {Columns} tiles wide and {rows} high");
+    }
+
+    public IEnumerable<uint> IdsIn(CellBox box) => from y in Enumerable.Range(box.Top, box.Height) from x in Enumerable.Range(box.Left, box.Width) let id = (uint)(y * Columns + x) where id < Count select id;
 
     public uint ParseId(string id) => uint.TryParse(id, out var parsed) && parsed < Count ? parsed : throw new CliError($"expected a tile id from 0 to {Count - 1}: {id}");
 }
@@ -43,9 +68,11 @@ class TsxEditor(TsxFile file) : TextEditor(file.Source, file.Element)
         else Append(file.Element, text);
     }
 
+    public void CheckOutput(string path) => CheckOutput(path, file.File, ".tsx", "image", [file.Element.First("image")!["source"]!]);
+
     public void Save(string path)
     {
-        CheckOutput(path, file.File, ".tsx", "image", [file.Element.First("image")!["source"]!]);
+        CheckOutput(path);
         Write(path);
     }
 }

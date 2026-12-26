@@ -1,6 +1,6 @@
 ---
 name: tmxcli
-description: "tmxcli, the command-line tool for reading, rendering and editing Tiled .tmx maps and .tsx tilesets. Triggers: inspecting or editing a .tmx or .tsx, what tile is at a cell, painting collision, copying tiles between levels, rendering a level to PNG, resizing a level, tile types and properties."
+description: "tmxcli, the command-line tool for reading, rendering and editing Tiled .tmx maps and .tsx tilesets. Triggers: inspecting or editing a .tmx or .tsx, what tile is at a cell, painting collision, copying tiles between levels, rendering a level to PNG, resizing a level, tile types, collision shapes and terrain, making a tileset from a PNG."
 ---
 
 # tmxcli
@@ -21,6 +21,7 @@ Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the 
 - **Run `check` before and after changing terrain** and compare: it lists ground without collision and invisible walls.
 - **Place enemies, doors and other objects by cell**: `object --copy 2 --cell 37,16` adds one more like object 2. `render` draws those that show a tile.
 - **When several tiles share a type**, `set --type` is refused and lists them; pass one with `--tile`.
-- **Tile animations in a `.tsx` belong to `aecli`.** `tmxcli tile` edits only a tile's type, probability and custom properties.
+- **Turn a sheet of ground pieces into a tileset in this order**: `new-tileset`, `tile --box --type --shape`, `terrain --box`, then look at `tileset --picture`. Shapes come before terrain, because a sloped shape is what makes a tile a slope there. Suggested shapes and roles are guesses, the ones without CHECK too; compare each with the picture before building with it.
+- **Tile animations in a `.tsx` belong to `aecli`.** `tmxcli tile` edits the rest of a tile.
 - **Grow a level on the right and bottom.** Growing the left or top moves the tiles but not what the game places itself, such as entities placed in Glue.
 - **An object name can be used once per map**, across all object groups; a second one crashes FlatRedBall games at load. `object` refuses it and `info` lists any already there. Leave objects unnamed unless code looks them up by name.
