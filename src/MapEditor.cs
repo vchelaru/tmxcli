@@ -34,7 +34,7 @@ class MapEditor(TmxMap map) : TextEditor(map.Source, map.Element)
     /// <param name="users">The elements that already have such an id.</param>
     public int TakeId(string counter, IEnumerable<XmlElement> users)
     {
-        // Ids in the repo's maps aren't always below the counter, so check them too.
+        // Ids in a map aren't always below the counter, so check them too.
         var id = users.Select(e => int.Parse(e["id"] ?? "0") + 1).Append(int.Parse(map.Element[counter] ?? "1")).Max();
         SetAttribute(map.Element, counter, $"{id + 1}", MapOrder);
         return id;

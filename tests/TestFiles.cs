@@ -7,8 +7,8 @@ using StbImageWriteSharp;
 namespace TmxCli.Tests;
 
 /// <summary>
-/// Copies of the game's maps, and small maps written by hand without the tool's own encoder.
-/// Maps are only ever edited in a temp folder that mirrors Content, so their tileset paths resolve.
+/// Copies of the maps in Content, and small maps written by hand without the tool's own encoder.
+/// Maps are only ever edited in a temp folder that mirrors it, so their tileset paths resolve.
 /// </summary>
 static class TestFiles
 {
@@ -19,18 +19,16 @@ static class TestFiles
     static readonly string Small = Path.Combine(Root, "small");
     static int count;
 
-    /// <summary>The game's maps, relative to Content.</summary>
-    public static readonly string[] RepoMaps;
+    /// <summary>The sample maps, relative to Content.</summary>
+    public static readonly string[] SampleMaps;
 
     static TestFiles()
     {
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Directory.Delete(Root, recursive: true);
 
-        var repo = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!Directory.Exists(Path.Combine(repo.FullName, "GameProject"))) repo = repo.Parent!;
-        var source = Path.Combine(repo.FullName, "GameProject", "KidDefense", "Content");
-        RepoMaps = [.. Directory.GetFiles(source, "*.tmx", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(source, f)).Order()];
-        foreach (var file in RepoMaps.Concat(new[] { "*.tsx", "*.png" }.SelectMany(p => Directory.GetFiles(source, p)).Select(f => Path.GetRelativePath(source, f))))
+        var source = Path.Combine(AppContext.BaseDirectory, "Content");
+        SampleMaps = [.. Directory.GetFiles(source, "*.tmx", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(source, f)).Order()];
+        foreach (var file in SampleMaps.Concat(new[] { "*.tsx", "*.png" }.SelectMany(p => Directory.GetFiles(source, p)).Select(f => Path.GetRelativePath(source, f))))
         {
             var copy = Path.Combine(Content, file);
             Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
@@ -49,10 +47,10 @@ static class TestFiles
             $"""<tileset name="x" tilewidth="2" tileheight="2" tilecount="4" columns="2"><image source="art.png" width="4" height="4"/>{tiles}</tileset>""";
     }
 
-    /// <summary>The game's tilesets that sit in Content itself.</summary>
-    public static string[] RepoTilesets => Directory.GetFiles(Content, "*.tsx");
-    public static string RepoMap(string file) => Path.Combine(Content, file);
-    public static string Level(string name) => RepoMap(RepoMaps.Single(m => Path.GetFileName(m) == name + ".tmx"));
+    /// <summary>The sample tilesets.</summary>
+    public static string[] SampleTilesets => Directory.GetFiles(Content, "*.tsx");
+    public static string SampleMap(string file) => Path.Combine(Content, file);
+    public static string Level(string name) => SampleMap(SampleMaps.Single(m => Path.GetFileName(m) == name + ".tmx"));
     /// <summary>A new path next to another file.</summary>
     public static string NewPath(string beside, string extension = ".tmx") =>
         Path.Combine(Path.GetDirectoryName(beside)!, $"out{Interlocked.Increment(ref count)}{extension}");

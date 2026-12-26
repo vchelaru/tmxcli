@@ -56,7 +56,7 @@ public class LayerViewTests
     [Fact]
     public void EveryViewGetsTheGlueMarkers()
     {
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         var screen = Write("""{"NamedObjects":[{"InstanceName":"A","SourceClassType":"B","InstructionSaves":[{"Member":"X","Value":40},{"Member":"Y","Value":-40}]}]}""", ".glsj");
         Assert.EndsWith("items (number name type cell)\n  1 A B 2,2", Cli.Run("render", level, png, "--box", "0,0,5,5", "--glue", screen, "--view", "a", "--view", "b=-Ground"));
         var image = ReadPng(png);

@@ -1,0 +1,8 @@
+# Text is LF in the repo and native when checked out.
+* text=auto
+*.png binary
+
+# The tests compare these byte for byte, and their line endings differ on purpose.
+tests/Content/** -text
+
+.claude/skills/**/SKILL.md text eol=lf

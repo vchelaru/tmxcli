@@ -1,0 +1,22 @@
+---
+name: tmxcli
+description: "tmxcli, the command-line tool for reading, rendering and editing Tiled .tmx maps and .tsx tilesets. Triggers: inspecting or editing a .tmx or .tsx, what tile is at a cell, painting collision, copying tiles between levels, rendering a level to PNG, resizing a level, tile types and properties."
+---
+
+# tmxcli
+
+Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the help is the only command reference. When a map job takes many calls or a one-off script, add the missing command or option first, with a help entry and a test, then use it.
+
+## Working rules
+
+- **Collision is usually on a hidden `GameplayLayer`.** `render` leaves it out unless you pass `--hidden` or `--layer GameplayLayer`.
+- **Move a room with one `copy --all-layers`**, reuse a room under other layer names with `copy --map-layer "Red_*=Blue_*"`, and put a job of several edits in one `batch` file: it writes the map once, or not at all if a line fails. `copy --mirror` turns existing rooms into new ones.
+- **When code shows and hides layers, check every state in one picture**: `render --layers "-Door_*" --view "Closed=+Door_Shut*" --view "Open=+Door_* -Door_Shut*"` titles each one.
+- **To check walls, use `render --collision`** instead of running the game. For layers that swap collision while playing, `=Door_Collision` in `--layers` or `--view` replaces the cells it covers.
+- **To check that a new room end matches an original one**, `diff` the map with itself: `--box` is the original, `--to` the new one, plus `--mirror h` and, when their walls sit on different layers, `--collision`.
+- **To copy how existing art is built, look at `render --ids --box`**, which puts every layer's tile ids and flips on the art, with cell numbers along the edges. Use `tiles` for text you search or compare.
+- **Check every edit** with `diff` against the committed map (`git show HEAD:<path> > old.tmx`) and a `render` you look at.
+- **When several tiles share a type**, `set --type` is refused and lists them; pass one with `--tile`.
+- **Tile animations in a `.tsx` belong to `aecli`.** `tmxcli tile` edits only a tile's type, probability and custom properties.
+- **Grow a level on the right and bottom.** Growing the left or top moves the tiles but not what the game places itself, such as entities placed in Glue.
+- **An object name can be used once per map**, across all object groups; a second one crashes FlatRedBall games at load. `object` refuses it and `info` lists any already there. Leave objects unnamed unless code looks them up by name.

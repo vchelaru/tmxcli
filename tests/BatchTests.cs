@@ -16,7 +16,7 @@ public class BatchTests
     [Fact]
     public void WritesTheSameBytesAsTheCommandsOneByOne()
     {
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         var (one, batch) = (NewPath(level), NewPath(level));
         string[][] commands =
         [

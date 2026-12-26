@@ -1,0 +1,55 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    # The tests run tmxcli.exe, and Native AOT can only build for the system it runs on.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test tests -c Release
+
+      - name: Publish (win-x64, Native AOT)
+        shell: pwsh
+        run: |
+          # The AOT build finds the C++ linker with vswhere.exe, which has to be on the PATH.
+          $env:PATH += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          dotnet publish src -c Release -r win-x64 -p:PublishAot=true -p:DebugType=none -p:Version=${{ inputs.version || '0.0.0' }} -o publish
+
+      # Runs the exe that ships, unpacked from the zip that ships.
+      - name: Package and check
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Compress-Archive -Path publish/tmxcli.exe, .claude/skills/tmxcli/SKILL.md -DestinationPath tmxcli-win-x64.zip
+          Expand-Archive tmxcli-win-x64.zip -DestinationPath check
+          $map = 'tests/Content/Levels/Field/FieldMap.tmx'
+          check/tmxcli.exe info $map
+          check/tmxcli.exe render $map check/map.png --collision
+          if ((Get-Item check/map.png).Length -eq 0) { throw 'render wrote an empty picture' }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tmxcli-win-x64
+          path: tmxcli-win-x64.zip
+          if-no-files-found: error
+          retention-days: 7

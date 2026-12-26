@@ -1,0 +1,49 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_kind:
+        description: 'Type'
+        type: choice
+        options: [release, test]   # test = draft
+        default: test
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      # Year.MonthDay.RunNumber, the same scheme as AnimationEditor's releases. The run number keeps two releases on one day apart.
+      - id: meta
+        run: echo "version=$(date +%Y.%-m%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: meta
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+
+  release:
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: tmxcli-win-x64
+
+      # Users download from /releases/latest/download/, which skips drafts.
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.meta.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: tmxcli ${{ needs.meta.outputs.version }}
+          generate_release_notes: true
+          draft: ${{ inputs.release_kind == 'test' }}
+          files: tmxcli-win-x64.zip
+          fail_on_unmatched_files: true

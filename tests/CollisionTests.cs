@@ -90,7 +90,7 @@ public class CollisionTests
     [Fact]
     public void TheArtStaysVisibleInsideAndTheKeyGoesBelow()
     {
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         Cli.Run("render", level, png, "--box", "0,0,20,30");
         var art = ReadPng(png);
         var image = Render(level, "--box", "0,0,20,30");
@@ -108,7 +108,7 @@ public class CollisionTests
     [Fact]
     public void GlueMarkersGoOnTopOfTheCollision()
     {
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         var screen = Write("""{"NamedObjects":[{"InstanceName":"A","SourceClassType":"B","InstructionSaves":[{"Member":"X","Value":40},{"Member":"Y","Value":-40}]}]}""", ".glsj");
         var plain = Render(level, "--box", "0,0,5,5");
         var image = Render(level, "--box", "0,0,5,5", "--glue", screen);

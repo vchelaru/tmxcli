@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<map version="1.10" orientation="orthogonal" width="12" height="9" tilewidth="16" tileheight="16" infinite="0" nextlayerid="4" nextobjectid="1">
+  <tileset firstgid="1" source="../../Decor.tsx" />
+  <layer id="1" name="Rock" width="12" height="9">
+    <data encoding="base64" compression="gzip">
+      H4sIAAAAAAAC/1WQv0vCURTFj4t/gdriYJsOTdGoPHFvaAoy0cW9RXAQXRRXFyehbxBN9mMVl4d/gIRzQtAS2OSaYJ/H91Z44XDuu/fc8+570n8cSfULeAyfSH4v5drWOyNvUg95Gab3nodXsa6+kVxG6jXQDWymA9D4Cfg9z+kX0YXzF2BGe/Odwll4LUVD/EMtiuFegRLySWZ3+FXgEQgz9/S2yNo6DLzdnd11C9jfp6k9ki/ANyhxzylcAC3ThnjGL+x6Y7uh95fgM+xhwT+oavkLmKE/tr1D1PBA7N6s9mBe/HP0FD/tL7p4L8E1+Tn8wVyKfa7iPVzfhD/b0X8EsAEAAA==
+    </data>
+  </layer>
+  <objectgroup id="2" name="Empty" />
+  <layer id="3" name="Größe &amp; Tiefe" width="12" height="9">
+    <data encoding="base64" compression="gzip">
+      H4sIAAAAAAAC/2NjYFjAAASfGRgaQPQ6Bgj4ysBwAEQfZWBwANHfGRgSZgDVrmIgDNiBej5C2a0MDAro8i+htAjUjmwgbofaDwMsWMwVBboBqO4BurgBGj8Oib0MiLmh9mwB4pVAM9D1K0PDgFzAjeZ2ELiDw0wLKN2MJHYKi59wAQATloQmsAEAAA==
+    </data>
+  </layer>
+</map>

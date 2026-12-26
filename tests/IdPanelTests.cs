@@ -60,7 +60,7 @@ public class IdPanelTests
     [Fact]
     public void RefusesABoxTooBigToReadAndNamesOneThatFits()
     {
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         var message = Assert.Throws<CliError>(() => Cli.Run("render", level, png, "--ids")).Message;
         Assert.Contains("over the limit of 2000x2000", message);
         var size = Regex.Match(message, @"a box of (\d+)x\1 fits").Groups[1].Value;

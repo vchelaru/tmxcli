@@ -29,8 +29,8 @@ public class GlueItemTests
     [Fact]
     public void FlagsItemsOnSolidCells()
     {
-        // In StandardTileset, tile 0 is SolidCollision. Level6's tilesets resolve only from its own folder.
-        var level = Level("Level6Map");
+        // In StandardTileset, tile 0 is SolidCollision. The sample maps' tilesets resolve only from its own folder.
+        var level = Level("FieldMap");
         var map = NewPath(level);
         Cli.Run("set", level, map, "--layer", "GameplayLayer", "--box", "30,20,2,1", "--clear");
         Cli.Run("set", map, map, "--layer", "GameplayLayer", "--at", "30,20", "--tile", "StandardTileset:0");
@@ -40,7 +40,7 @@ public class GlueItemTests
     [Fact]
     public void DrawsTheNumberAtThePosition()
     {
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         Cli.Run("render", level, png);
         var plain = ReadPng(png);
         // The box starts at cell 10,5, so 1's picture position is 100,60.

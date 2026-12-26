@@ -34,7 +34,7 @@ public class AreaDiffTests
     [InlineData("h", "2,0,10,12", "20,5"), InlineData("v", "2,0,10,12", "20,5"), InlineData(null, "2,0,10,12", "20,5")]
     public void FindsNothingAfterACopyWithTheSameOptionsAndTheOneCellChangedLater(string? direction, string box, string to)
     {
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         var output = NewPath(level);
         string[] options = ["--box", box, "--to", to, .. direction == null ? Array.Empty<string>() : ["--mirror", direction]];
         // From the original, since the areas could overlap.

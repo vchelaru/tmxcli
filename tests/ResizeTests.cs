@@ -20,7 +20,7 @@ public class ResizeTests
         Assert.Equal([1, 2, 3 | H, 0, 4, 5, 6, 0, 0, 0, 0, 0], Gids(output, "L"));
         Assert.Equal([0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], Gids(output, "Same"));
         Assert.Equal(WithoutData(Bytes(map)).Replace("width=\"3\" height=\"2\"", "width=\"4\" height=\"3\""), WithoutData(Bytes(output)));
-        var level = Level("Level6Map");
+        var level = Level("FieldMap");
         var same = NewPath(level);
         Cli.Run("resize", level, same, "--size", "74,62");
         Assert.Equal(Bytes(level), Bytes(same));

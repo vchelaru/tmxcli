@@ -37,7 +37,7 @@ static class Help
             Each layer shows its count of painted cells, and "hidden", "locked", opacity, tint and parallax when set. "tmxcli objects" lists the
             objects themselves. Object names used twice are listed at the end, since they crash the game when it loads the map.
             """,
-            "tmxcli info Level6Map.tmx"),
+            "tmxcli info Level1Map.tmx"),
         new("tiles",
             "Print a box of a layer as a character grid with a legend, or one cell",
             "tmxcli tiles <map.tmx> --layer <name> [--box x,y,w,h | --at x,y]",
@@ -47,7 +47,7 @@ static class Help
             character's tile, type and count. A flipped tile gets its own character.
             {{Tiles}}
             """,
-            "tmxcli tiles Level6Map.tmx --layer GameplayLayer --box 10,5,30,20"),
+            "tmxcli tiles Level1Map.tmx --layer GameplayLayer --box 10,5,30,20"),
         new("find",
             "List the cells that hold a tile type or a tile id",
             "tmxcli find <map.tmx> (--type <type> | --tile <tileset>:<id>) [--layer <name>]",
@@ -56,7 +56,7 @@ static class Help
             Prints a count and bounds per layer, then one line per row: "12: 3-9,14" is y 12, x 3 to 9 and 14.
             {{Coords}}
             """,
-            "tmxcli find Level6Map.tmx --type HomeBase"),
+            "tmxcli find Level1Map.tmx --type Door"),
         new("render",
             "Render the map, a box or chosen layers to a PNG",
             "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]\n                      [--collision] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
@@ -73,7 +73,7 @@ static class Help
                              at all fills its cells. A tile whose type has shapes on other tiles but none on it has no collision.
             --layers "<changes>"
                              Show or hide layers by name: +<name> shows, -<name> hides, and * stands for any text. Applied in
-                             order to the layers the map shows (all with --hidden), so "-Boots_* +Boots_ClosedInWeapons" shows just
+                             order to the layers the map shows (all with --hidden), so "-Boots_* +Boots_Closed" shows just
                              that one of the Boots layers. Put a name with spaces in single quotes: "-'Tile Layer02'".
                              With --collision, -<name> also drops a layer's collision, +<name> brings it back, and =<name> makes a
                              layer replace the collision in the cells it covers, without drawing its art. Its tiles that have no
@@ -88,7 +88,7 @@ static class Help
             Object groups and parallax are not drawn.
             {{Coords}}
             """,
-            "tmxcli render Level6Map.tmx out.png --box 10,5,30,20 --hidden"),
+            "tmxcli render Level1Map.tmx out.png --box 10,5,30,20 --hidden"),
         new("set",
             "Paint or clear a cell or box",
             "tmxcli set <in.tmx> <out.tmx> --layer <name> (--at x,y | --box x,y,w,h) (--tile <tileset>:<id> | --type <type> | --clear) [--flip HVD]",
@@ -101,7 +101,7 @@ static class Help
             {{Coords}}
             {{Output}}
             """,
-            "tmxcli set Level6Map.tmx Level6Map.tmx --layer GameplayLayer --box 10,5,3,1 --tile StandardTileset:0"),
+            "tmxcli set Level1Map.tmx Level1Map.tmx --layer GameplayLayer --box 10,5,3,1 --tile StandardTileset:0"),
         new("copy",
             "Copy a box of one, several or all layers within a map or from another map",
             "tmxcli copy <in.tmx> <out.tmx> (--layer <name>... | --all-layers | --map-layer <from>=<to>...) --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
@@ -124,7 +124,7 @@ static class Help
             {{Coords}}
             {{Output}}
             """,
-            "tmxcli copy Level6Map.tmx Level6Map.tmx --from Level8Map.tmx --layer Ground --box 0,0,8,6 --to 20,12"),
+            "tmxcli copy Level1Map.tmx Level1Map.tmx --from Level2Map.tmx --layer Ground --box 0,0,8,6 --to 20,12"),
         new("layer",
             "Add, rename, move or remove a tile layer or object group, or change its settings",
             "tmxcli layer <in.tmx> <out.tmx> (--add | --rename | --move | --remove | --show | --hide | --lock | --unlock | --set) <name> [options]",
@@ -141,7 +141,7 @@ static class Help
             "Above" is later in the file, so drawn on top.
             {{Output}}
             """,
-            "tmxcli layer MapFile.tmx MapFile.tmx --add Reveal_12 --above Reveal_11"),
+            "tmxcli layer Level1Map.tmx Level1Map.tmx --add Clouds --above Trees"),
         new("resize",
             "Change the map's size, moving its content if asked",
             "tmxcli resize <in.tmx> <out.tmx> --size w,h [--anchor <where> | --offset x,y] [--crop]",
@@ -156,7 +156,7 @@ static class Help
             Objects move with the tiles. One that is partly on the new map stays, and so does one that was already off the old map.
             {{Output}}
             """,
-            "tmxcli resize Level11Map.tmx Level11Map.tmx --size 70,44 --anchor left"),
+            "tmxcli resize Level1Map.tmx Level1Map.tmx --size 70,44 --anchor left"),
         new("objects",
             "List the objects of every object group, or of one",
             "tmxcli objects <map.tmx> [--group <name>]",
@@ -164,7 +164,7 @@ static class Help
             Prints each object's id, shape, name, type, place, size, points and custom properties. Places and sizes are in pixels from the
             map's top-left corner; points are relative to the object's place.
             """,
-            "tmxcli objects Level20Map.tmx"),
+            "tmxcli objects Level1Map.tmx"),
         new("object",
             "Add, change or remove an object",
             "tmxcli object <in.tmx> <out.tmx> (--add <shape> --group <name> | --set <id> | --remove <id>) [options]",
@@ -182,7 +182,7 @@ static class Help
             Add, remove and change object groups with "tmxcli layer".
             {{Output}}
             """,
-            "tmxcli object Level20Map.tmx Level20Map.tmx --add polygon --group \"Object Layer 1\" --at 80,368 --points \"0,0 0,80 48,80\" --type HillCollision --prop DownhillX:float=1"),
+            "tmxcli object Level1Map.tmx Level1Map.tmx --add polygon --group \"Object Layer 1\" --at 80,368 --points \"0,0 0,80 48,80\" --type SlopeCollision --prop SpeedX:float=1"),
         new("batch",
             "Run several edit commands, one per line of a file or stdin, on one map",
             "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)",
@@ -196,7 +196,7 @@ static class Help
             Blank lines and lines starting with # are ignored. Prints each line's number and result.
             {{Output}}
             """,
-            "tmxcli batch Level6Map.tmx Level6Map.tmx --file edits.txt"),
+            "tmxcli batch Level1Map.tmx Level1Map.tmx --file edits.txt"),
         new("tileset",
             "List a .tsx tileset's tiles that have a type, probability, animation, collision shape or custom property",
             "tmxcli tileset <set.tsx> [--id <id>]... [--type <type>]",
@@ -234,7 +234,7 @@ static class Help
                               Which layers' collision counts, with -, + and = as in "tmxcli render".
             {{Coords}}
             """,
-            "tmxcli diff old.tmx Level6Map.tmx"),
+            "tmxcli diff old.tmx Level1Map.tmx"),
     ];
 
     public static CommandHelp? Find(string command) => Commands.FirstOrDefault(c => c.Name == command);

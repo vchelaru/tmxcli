@@ -78,10 +78,10 @@ public class TilesetTests
     }
 
     [Fact]
-    public void RepoTilesetsAreByteIdenticalAfterSettingAndClearingEveryTile()
+    public void SampleTilesetsAreByteIdenticalAfterSettingAndClearingEveryTile()
     {
-        Assert.True(RepoTilesets.Length >= 3);
-        foreach (var file in RepoTilesets)
+        Assert.Equal(3, SampleTilesets.Length);
+        foreach (var file in SampleTilesets)
         {
             var output = NewPath(file, ".tsx");
             string[] ids = [.. Enumerable.Range(0, 200).SelectMany(i => new[] { "--id", $"{i}" })];

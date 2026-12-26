@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.11.0" orientation="orthogonal" renderorder="right-down" width="30" height="20" tilewidth="16" tileheight="16" infinite="0" nextlayerid="25" nextobjectid="1">
+ <tileset firstgid="1" source="../../Terrain.tsx"/>
+ <tileset firstgid="257" source="../../StandardTileset.tsx"/>
+ <tileset firstgid="1281" source="../../Decor.tsx"/>
+ <layer id="1" name="Red_Floor" width="30" height="20">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgYGBgYWBoKGRgSAAyGTgY8IOZDAwO6GJHGRgUkPl+aPwrDAwPkPnZDAwLYOy/SObtQ9PnykAd8BqIJwDtKQD6E5v8GzR70UEymrw+ElsFS3ggA3Yk+elo4YAMkpDCBAROockbEunX1UBsDfUnMF4Y7An4bRESWwKLWhsksVU4/OqA5nZ8gAuo9haOeACBKjQ7fuNwfw4QA81JUAfSdlA1VnjMhYET0HTeR0DdLyxijxgYDoDoqUBsgkW+DYhnI7nXHaq+GGpnEw67QlDtTZiPxF+OQ48tGv8A1A4QaICGwy0ceitxiNsgmYEMLgDxRyBmA5q7E4hLgem4GqgWKPbgMA49+EAJNIyuI6UbWBgUIoWfL5b4LMNhnzOSeACOdLobh15+oDuWAPU4odkHzPcP/KFxGA810w6Sx+DmX0eUCWC96UC5SUA/HMSR15/gcMNTLOpdCOTdZ1jk0ctiYSLiBxivC4Kg+v6jhV0jHv1/sYgJAsPhLZrYJ2g8y0L5RUjx7ovk7z4iypFreMpQOyLyP7mgDovbgAnjwDokO4HlT0IMNLzUgHLCWMwxB4bzUzSx20h+4iHSPWfxyFngiDMrNPF3UBrmsfs4zNuCxu8k0o2gcqYVkh8VcJWlhEAL0HmsSGF/F4gnQs3jJVD3FqOlh3o8aQepPscKyoFmbURyB7C8YbiHKPcx3AGsrxU0GBgOAADmavq3YAkAAA==
+  </data>
+ </layer>
+ <layer id="2" name="Red_Walls" width="30" height="20" parallaxx="0.5" parallaxy="0.75">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgIB9EMVAHdGIRM2NgOECueRkMtAFhQNwIZWcxMDQgy90nwRx/NL03kdjBDPQB8ykIX2zgLZRewsCgQEgtFxpfEY/aZAaGBErdthbJr7qEzGPEb1YKmv4FVHAfOUCGiPg7TURcODIwPEAXkyZCHzIQIVE9PqBIZni+xaGvFBxFqMAXi1pBHObexqJ/MxL7LJpZ09HUaiKxl6Lle2oCUSx+Oo/F7fiAEoE0tYRE80BAlgw96KALhxnvoPRKKpdlMMCOZu8hBgYHXGolcKS/xQT8L0Nh+HynY5nzBRjOxUD3RjHQrH49QGoGCSQi7tMGoHzugMYrAPUgrTNgCQAA
+  </data>
+ </layer>
+ <layer id="3" name="Red_Collision" width="30" height="20" tintcolor="#80ff8000" opacity="0.5">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgGAXYACMjQwMNzCRJDZD9AIgP0NpOOobpAVrqH0x+RXKTAj63AmmHAXLXgtFcjhIeCfSMe2LjHZe7SEnr+OKaFv4eBXRLsw9GQpxSu6zCFW60AAAxbscbYAkAAA==
+  </data>
+ </layer>
+ <layer id="4" name="Red_Roof" width="30" height="20" visible="0">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgoB44xMrwgIHO4DcrfvnZrNS1r5WV4QA2cUugPUasDAn09r8wK4MDtcxaSiP3OxIw9x4rgwK17TxIRFoUw6PmDCtDA4Fwxwu60OR7KUyH56ict0LR/PcLLV3LEeneH1jcVUGDdDSNlWEBrfKQBivFZRDReZCbjLAxp2IeH44ghIS0IQhN5z04ynF6AWNoOnhKoJyhN5CmQVmMDTRjKTdyoPG4GCiXTkG4vKRCftlBZnmjixZ+AHNyGtlgCQAA
+  </data>
+ </layer>
+ <layer id="5" name="Green_Floor" width="30" height="20">
+  <properties>
+   <property name="Floor" type="int" value="5"/>
+  </properties>
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/51WyyuEURQ/yiSJhSjSlEz+CBllQcjOa4cJyVKaDVlMWJA1eUTjtVWUhcdikhWRspg8m6xMCUny2Ph9nI/rdu71mV/dzp17zzn3nN85935D9IUeokoywEcUcecxouIAz+MsXxXbu08Vom3FxsUUyxnWuVX2TuDXkY/C+XmW2C6EtXPoT7O/Ki2Oe6KoI3N4vYdj0bGJEWRdF8+CbhbGPqWGasTZx3Gq6CVKODLA8g1jBLEMEIVKoV+DeZUWS1jwPy/U4C/ELFzr2EI87rwfY07jywV6gcoxzjDqzFx8I27QeRXWGjjHC48xH7L+FXgshBxW9h7Ad1jJyUWX4KdM4HaW5ZOg/2CoxR7XeFjbnxc41LHLPZCpracb6jDKEgdFWyDW+WzmrziVHu4AX92GvWWPPtpYdrJsRQ82CXqLwlr2P/oVZEV2POjVfvVzRMkx4cX/mlbDpEc7E44Nb5MJjVrd74Wavnioc5EyP+KchpjnSUE/aOg3B2kGDvZ/7kpUu2uhBUPeSxjtFk5vLDnla3Y+S8xSj6u/JzRfdUrdZwT7A+a8Xlkbs5zXbMlxJYV7muTaVfy+779y6tPuUavl2/Fu2TsSYsebG01j/84b6TfY5kLvVKl9AX77Od9xS70KDW9AnNfxjYgFhf0M7A8qPKzy2YgjBJtEo5LnBs7H/5dYCeaXmp9rQ2zo7coPiJM3b2AJAAA=
+  </data>
+ </layer>
+ <layer id="6" name="Green_Walls" width="30" height="20" parallaxx="0.5" parallaxy="0.75">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgwAT9DAwJDESCn0jsTgaGBnR5dgaGA4TMSCLBPmQQxcCggE++FI2/noFhAQMNgRkR5ttB6eUE3E4uaGdgeIDMb8USJ+jgCMPAAxU0d2MDvgwMDvjknwLD9DOJ9qYQmSY2YEnHM8hIT+U0DMM/FOidTGYexAd+4EjjNUSkSWJBLg3ykTdavH6D0hxY1M4jkCaJAbMJhEcAhX7E5kZNqJ1/ich35IAUNHOTkdLXMyz5phqLmD8Wc5dAw6KLiHqFXLCMzDCBhelaMvWDPKaKR34Bnjx6mMw0wkVmGGVD/SgItHcJDjUXsYgV41B7BZhGb5JRnspTsSyhNtBiYHAAAMwPaXxgCQAA
+  </data>
+ </layer>
+ <layer id="7" name="Green_Collision" width="30" height="20" tintcolor="#80ff8000" opacity="0.5">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgoB9gZGR4QIHeBoYhBoBuVqBA7wI6udGBmvEE1X9gkMfLgIT1cEnXhNI7hfmcLnE+DMLagRT/UZrOyCnLBjLMaZWvBrKsILb8JkV+JOYdeqYDAFypPBdgCQAA
+  </data>
+ </layer>
+ <layer id="8" name="Green_Roof" width="30" height="20" visible="0">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgIB6ksTIogGhxVuzy8awMCSQYx7COleEBwyAAnkB3HGBlcGAYwmA9NG6oAfRZCavRBtqnQEL8zQGaWURFNyIDdRzm/kFKjzqs1LVTnMrmlbMyHBiotDOVlWHBYEnHE2lUJsTgyN/KOOLRiYIwuYfDzAYi0kwAldPVbVaGBhC9jUZ5DxsopdAPBhTkhQME9HojpYNSVtqFwUkcZm/BU0c2D0A+/EDFMNhPwzS2mJVhQMFrIts2u9DKGQCtM2WEYAkAAA==
+  </data>
+ </layer>
+ <layer id="9" name="Blue_Floor" width="30" height="20">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/51VOUhDQRCd4A0iiBoQm2hhEdDGKgiaRhQtPCo7NRALlUA0hVjZC4oH2ARU8CwFsRFvIh5oiliLELXyIBYiFuokzjfjsPv/jw+GnZ3dOXfmf4A0TgB6QYMsxocAXAZfLe51AyyCBdzCz4g4X2B8IePXkTYAxkdx3dfY7hP+t2k9QxpGXX7Wift6hY0rEd892MOqQjYrfBooBvCSr9/zDuIP8SyCMSTY/QdaT0kviWVhe1Pjy0APezeTt3HZTBc8SDkYD8YEk6xmmIery4b+hMW5kUy7RUy7Yn/DamRgSew/8Q7W61bee1HIOI6QGim0D6RcpCCdHbN7O4wPW+Q5Rz7LWe/eKeYoxPJqIx0Hyt6oPgGhMwhwIGZBW8fkHDsxry2T+cUaej0WPWYgobEzIGLyafTLUD9GNtyK9zRQhVSTrnnqfgvrxaB4z0vhPxP0s5ySfufRzx6z5yQ+D9d3kkUt+kniHHX9IsaAzZrr0Er1cCjOvkxsV4j9E1Kc7WM/368UIizPFUWfTYl5MGbiNYP3qBO1PKF9lcbGqZDjrC5OK+5VUn9d2Igh/x/1v9bI4xTfMpON4Vs9m/yH1zKoVwGbm2bik/+VbJM392dgv0RjJ6ywETKxU6uQDSlm3mcRTwvz+8hquEV9Ek3/d7xF1KOlivn0KvJq/Jn/PzhmMTZhb80w/w3k/xsqJHk4YAkAAA==
+  </data>
+ </layer>
+ <layer id="10" name="Blue_Walls" width="30" height="20" parallaxx="0.5" parallaxy="0.75">
+  <properties>
+   <property name="Floor" type="int" value="10"/>
+  </properties>
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgYGCYw8DQwEAKYGRYwEAD8BbojpsM9AM8VDYPFij60PA8AhWSAOJnDAwOMHW9DAwPCJllxcCQAKJjSY0bGoBzVHQDukFlFJi1jIHydLiaRPXPiIg7GJiKFOebgPp+YlGTiuYHOeLig9QwT6A0nLigZmRRwSxqACOksCUXuOGRmwiNl/84/OvHwHAARO+g0B3fgeab4ElTiUTmvcMkpFsnKoQdMWAjNIy+AMOSk0Q79+AIk1QSzMgmonyYT0J+RgfVDAwKhNQ8Rks/fQzUrzvVoeFMDmBC41dC3XeFAjMpAQFA3EgFc8KJcP89PPE3FY++PhIcAgAvyLI1YAkAAA==
+  </data>
+ </layer>
+ <layer id="11" name="Blue_Collision" width="30" height="20" tintcolor="#80ff8000" opacity="0.5">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgoD9gZGRQoIGZDkBMjLoHDKMAFhbYxBpoaf4oGP5piJp5eiDKGWQ/AdkLKLD/ALXDFCiXQKvwGgV0S5cNFOhdQEqawaYeV74gNy+TEx740vFwAgD35PiZYAkAAA==
+  </data>
+ </layer>
+ <layer id="12" name="Blue_Roof" width="30" height="20" visible="0">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgIA08Y2VwIEW9KCvDAwY6A3s0N7ayMhxgGETgByuDAogOYmVIIEe/ISv13HIB6hZCgBOHW01YGUbBMAHzoPlkHyvDAmzyDwjko2AcaeQpmj5GtDTTRGEaOg0tY/rpmBYlsdhlQ2Z+voMjvEkBD6F2HwGG9XIKyrtZWMp3eyq4Dx+4iyPeNkHFN6DJ/4a6x4qM8F5Eg/ookszw8QP6i4eVoeEyHdPtLxLrbxjQJ7KeGErgPB3CHQBrswh/YAkAAA==
+  </data>
+ </layer>
+ <layer id="13" name="Gold_Floor" width="30" height="20">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgQABhBgYHEN3GwNAAoi8zMCgw4AGGQMwNVXuSgeEBstw9AnpBwA1JTzOU7crAsAAmthRqNggcRdIXgKQGBr5B3f4KSU6VgSEBxn4GdI81Fn0wkI7m3m141MKAGR65fBz+345DPcx/VUh+RgfTgXgVHnkQWAsNB3SgRER8YAPqQH1n0OIWBkSA+AiWcFpCpNkLgW6dgcO96EAeh7piLOHxGcm9lQTC6QBSGoGBv0jsSqj8Mqg9m4H63kPZu9HCJRTJrEto7m2E0gl4/HgaGkczsIS3PVRMB0gXg52NHXBC6X9Q+42A6l+ihVEWJOxRnHINKX3kILGl0dQxo9kNzP8M+mjuXQ+l7yOJzQOa6Y3H72V40mcdkempCUofB+KraO62RIuP4zjsYyFgx2JoWMYAcT/2dAU3VxCqNg7Kvwt1w2Es+R4G3kDKLTgoRcpf2MqUZWjxIUqgfIABGzz5rhjNnkU48j8I5OIQv4SkRxzK3g/ll0DKV7h8ARBfwWHOTLTypR6L/4DmJ3xGi28fAuX3DAbqgF5E/UE6YEQwnyAJfwTix1jCPBUtXtiQwoKNBGsnQc1xRks76PXjOyLTEgxcQIoDeSTxi1A6hIB5oPreHYeayZhp9IA3ljAC5bUN0LTtA5UPhMpNwGFvHtTOPWjibXjcCiz3DgihtQO+A8MvHVG+NADLhwcAjzflXGAJAAA=
+  </data>
+ </layer>
+ <layer id="14" name="Gold_Walls" width="30" height="20" parallaxx="0.5" parallaxy="0.75">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgQAU+DOQDZQYGBRh7IwNDAojuZ2BocGRgWEBIbymSXmygnYHhAT55Rah9xAADoJuwiaczMBzApScZiDcA7YjGo2awgOVI7OsUmpVAgd4tOOL9KlC8gobh+BuJLc/A4IBNzR0izLlEAzdeR0vnRUh28COJtyCpu4YjGr5hcV8Mme5aRUQexaHPAZ+8IIF8Sw+wnYxkXItF7DiV/CI/AGHABIynGcD0sgUpXcXQ2Q3iSHaXk6hXncyiSBbJzpNY8stnaLqvZxhaQIaA/CMKyy5DIO4mNr0zEo4bJiqVpeJI7HoCbQZqgDKgu7OAtDMO+VkE0iUA434VUGAJAAA=
+  </data>
+ </layer>
+ <layer id="15" name="Gold_Collision" width="30" height="20" tintcolor="#80ff8000" opacity="0.5">
+  <properties>
+   <property name="Floor" type="int" value="15"/>
+  </properties>
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NggABGRgayAFBfA8MoGNQAGEcJRKo7QG46oLJ7DxCpjhyzH9DaXUMgPZCr7wG10gcxYUnLtAg0e8EQj0MFeoXdcCvjsZUBA1XuUVIeUTFfJ1AjDQyGumOwAQCK5sAHYAkAAA==
+  </data>
+ </layer>
+ <layer id="16" name="Gold_Roof" width="30" height="20" visible="0">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/5NgZUhgQAK/WBkUGAYpiGJlaBgou78OYLjos9LO7E108tcVtHSGC3Sj+XU2Ff2+GM0Nbjj8Ls3KcIAeYRJPZJgsRFJXxMrgcBSICenRYmVYQAs3K7HSL903Uilt/qCSOfE4/J4HLZfWoIW5OpSvQkJc3CQh7X1GUvsG6IarOPy5Him9fCEyzcHAJCLSGjJIp0PeWU2iH0gBT0gwe88A1EenqFhe/yIhXb6lwK9faRhfgx0AAK4FP/xgCQAA
+  </data>
+ </layer>
+ <layer id="17" name="Gray_Floor" width="30" height="20">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/71WSyhGQRQ+HkuJbFjQFTsiK+WVR1j5EQsbYqGs5BELz7uhhIWdFP0LoYT/z8KChSSRbCSKSF6lKFYepZxxz5/jdO/cy8JX0zl35sx5z8wFsPABYCq6AbAJDPUAhQ9i7i8YAjC8ysahL+0amzGkKwrgMhHpLUCjF70zGIui5UQV0Ii/hH3/F9rQZo7IyaGQyaaaKJSSjx1sTmHPo70RogEXuTqRy0UcLcImRybVqdWhXidEMed+RW/Y2gXjD7CWIX6H8Qp+l/o8oc/DVu869kE15Xpco2eK2d0if+t/UVN1TnpxzIq6Bih/j5q99yx/SZo43mzyvO5yPrs8no9jGz0JlJMKjCkFaTzTtcvkcN40aH8B8kGUr3aoWyXpSPPoVwj9oi/uHPqyiexmof5astHM1quEfKomf8/M5rvVP46yBTbxnmIefC5x1WCvpSM9wjGJY4Hmw1h+IkSuDIr9GtlX6rcT5lsx9S+umeEu5yeHZBUaGN+jibVbrA38XDPmiU8WNWsQ32Mom2ijf/APd/K2zZ488jPSZe8E7Z1jc70e+rOT8UViLYPlcgXjxDNSuMrmFGJd4nz8xdu7LO6dF6FbGR7FcSb2XVFN8B4Fn/DPCfE27/k0jjXyd575fW5/J12G3npFeQ+UkQ/5mP8l0S869DE+mtUuaP0nfOnZ19fS1laj5v2TyP22b2IPwye6mCYUYAkAAA==
+  </data>
+ </layer>
+ <layer id="18" name="Gray_Walls" width="30" height="20" parallaxx="0.5" parallaxy="0.75">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgIA1wMzAcwCbOxsCQAGPPZmBYwEAlYMfAoIAuFovG78Wht5wI848T6Q4LJP9hA3UM1APWJKoH+uEBpXbOpqL7PXCkEWJAIhr/BQNDAy61O0m0h4lAOB3HktbwAVsgbmSgLnhEof57FIQ9OeAuEWr2ILGvkOi+iyTGCTqopXN44ALzGBgciFEXhKOcuYCkX4/E8jWWCPVHseSNZVjcvAktPIFmN7wBqpMlMTzWUaHMogT8xyLGSqGbpqCF80+ksksLi/ouOvl1FjDOFkHdooynPCUWmCGxryOZVwxkO+OvQzHSIS8WMQ8CdS0MeBOQd8GR931oVCa0YREEAPYKQ55gCQAA
+  </data>
+ </layer>
+ <layer id="19" name="Gray_Collision" width="30" height="20" tintcolor="#80ff8000" opacity="0.5">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgwA0YGRkoAkD9Ccj0KKA4PBuGiDsVCMgfoLedAxweB6D0AhL0DBa309p8h8HiRqA5DwZzWNHDDYTS6GBJl1QMrwdDzL2Dsu4YzOUvoXhGL4Oo2V4BAOC8ARdgCQAA
+  </data>
+ </layer>
+ <layer id="20" name="Gray_Roof" width="30" height="20" visible="0">
+  <properties>
+   <property name="Floor" type="int" value="20"/>
+  </properties>
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/+3BMQEAAADCoPVPbQlPoAAAeBoqs0udYAkAAA==
+  </data>
+ </layer>
+ <layer id="21" name="Teal_Floor" width="30" height="20">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/61WSyhEYRQ+WWBhppBXHilLWdhMNholsdJQLCx0k6E88kzZjbKxsZnISrNhQygSJY8kG1mM0mxkKCmFhY2R4lz33Dod/73/NTn1d+45//3P8zv/vQC/qQmgIYFLsQULADEuPwAYt+CNxlz2wsSXAI4hDcoXcekoaK2fM59ib5r0jyTvAiT5/h7VJpFGrKd0Jk7yBvEs8nGNtjsUuczhuRXkvYq+bCt0uQARLo9q4roROS4CVJp8SOg5lSl0h8KvTdmIE5MXkF0V7dM7Ns3DT2K//N+Sj2W216vJr9Ulj6hC9449iDvkoqNR6vEL+vyA/6dJhrtOD++f4epnciH1oIryKyT9qjX7xoAHmxUC+5kKzBYren0uanrkggcV1VqzY3SjnSDT16AccLCFM2V8Uf9DCKklgbME8ZTIaYrNVReuamb/Df21M0zNMpshVotnfA4rsOd3uK/8CsxtUlwBh5rgnMRSLNYgi7NF1GRNcb5RyPaM1lMs6w7fggyX++9e1FhSu+LsB+lO0N8T8hGSI8S3sI5mHy4orpTLTJvUTefsewrzMUrTnLlDzb6fPfuotyVMN2PdM5FBUZcpB8y+erh7WkUNfcxWNflpY7oo2ezTfCuX2fOOJoZmwsaByzsh1qdyjAvnLzmOsdQ54KeH5R4T9bl06PmdeK9IYBb/W+BK872uYHXJYfphXHl/wMoEi+UbTxdb4mAJAAA=
+  </data>
+ </layer>
+ <layer id="22" name="Teal_Walls" width="30" height="20" parallaxx="0.5" parallaxy="0.75">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgwASRDAwNIPoyA8MCZPFZUHF6gLMk2rWEgeEButhbNPcjg88UuK2JgSEBRLNC6aEAPKDh8wFPmJACvgLjx46BQYFY9Zlo/FAi9VUQ4d6VDAwHkPkLcLirGIf+9wTMn8rA4IDM50Pjkwv+UqA3Eko/QxJbjcQuoJIb25DM+YRDjSAJdl0iIc0QC5ipbN4UYF5ZSWQ+UaKgDPiMpFcQzb71SOx3eNzSCpS7QkKeFgHaOYNhZIFwLGlOnMZ28mERm0NkPKGXjbNpUO/6QMPkJh41c6hUV5ACPqKV5chgIySvw90URmYZ9wBLWwEEuHCIwwApGf0W1G0A2Vnj2mAJAAA=
+  </data>
+ </layer>
+ <layer id="23" name="Teal_Collision" width="30" height="20" tintcolor="#80ff8000" opacity="0.5">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgoC1gZGRQwCKWwDACANCf2MQOUGoGEXocSFCbMNjCaCDMoIM/D1AaVyMJjIYLzcI1gUT1C0ZDjfjwpEVZRGleILXOQdP7gJTyF1bfY6v3h3N+AaprwMYGAJmlbOdgCQAA
+  </data>
+ </layer>
+ <layer id="24" name="Teal_Roof" width="30" height="20" visible="0">
+  <data encoding="base64" compression="gzip">
+   H4sIAAAAAAAC/2NgIB34sTI8IEbdIlaGA8h8JVaGhDZWBqoCITQ7aAGeszIooIvlUMnepVjMphWYzcrQQIn+B0hunUahWeQCHVYGB1qYG0gn/7ykkfth4DCV85cEWjrfTIb5+VA/L6JxGH8jwm1qZLg/HYu7S6kUj3uwuOcYK8MCtDB/QG56nkeH8hFL2DAoklGueaL5GynPJ1DLbc144v84MMxm0LE8hoF6NP+tY2UYBVQEc4B59RWF+XUBmWUXAJpieIlgCQAA
+  </data>
+ </layer>
+</map>

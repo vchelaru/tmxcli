@@ -65,7 +65,7 @@ public class RefusalTests
     public void AnOutputThatIsntATmx() => Refuses("must be a .tmx", "set", map, NewSmallPath(".tsx"), "--layer", "L", "--at", "0,0", "--clear");
 
     [Fact]
-    public void MapsOfDifferentSizesInDiff() => Refuses("differ in size", "diff", map, Level("Level6Map"));
+    public void MapsOfDifferentSizesInDiff() => Refuses("differ in size", "diff", map, Level("FieldMap"));
 
     [Fact]
     public void MalformedXml() => Refuses("malformed XML", "info", Write("<map><layer></map>"));
