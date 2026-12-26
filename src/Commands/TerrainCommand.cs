@@ -4,8 +4,9 @@ static class TerrainCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("terrain", argv, 2, "name id box from layer fill role remove");
+        var args = new Arguments("terrain", argv, 2, "name id box from layer fill role remove", "find-under", least: 1);
         var file = new TsxFile(args.Positional[0]);
+        if (args.Positional.Count == 1) return List(file, args);
         new TsxEditor(file).CheckOutput(args.Positional[1]);
         var name = args.Require("name");
         if (name == "" || name.EndsWith(" slopes", StringComparison.Ordinal)) throw new CliError("--name takes the terrain's name, such as Grass; its slopes go in a set named \"Grass slopes\" by themselves");
@@ -13,8 +14,9 @@ static class TerrainCommand
         var asked = file.ParseIds(args);
         var given = (args.GetAll("role") ?? []).Select(r => ParseRole(file, r)).ToArray();
         var removed = (args.GetAll("remove") ?? []).Select(file.ParseId).ToArray();
-        if (asked.Length + given.Length + removed.Length == 0) throw new CliError("give the terrain's tiles with --box or --id to get roles suggested, or set them with --role");
-        if (asked.Length == 0 && (args.Has("from") || args.Has("fill"))) throw new CliError("--from and --fill are for suggesting roles; name the tiles with --box or --id");
+        var find = args.Has("find-under");
+        if (asked.Length + given.Length + removed.Length == 0 && !find) throw new CliError("give the terrain's tiles with --box or --id to get roles suggested, set them with --role, or find those below the slopes with --find-under");
+        if (asked.Length == 0 && (args.Has("from") || (args.Has("fill") && !find))) throw new CliError("--from and --fill are for suggesting roles; name the tiles with --box or --id");
         if (args.Has("layer") && !args.Has("from")) throw new CliError("--layer needs --from <map.tmx>");
         if (given.SelectMany(g => g.Ids).Concat(removed).GroupBy(i => i).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new CliError($"tile {twice.Key} is given two roles");
 
@@ -43,33 +45,61 @@ static class TerrainCommand
             if (asUnder.Any(u => u.Id == id)) throw new CliError($"tile {id} can't be under {string.Join(",", wanted)}, since another --role gives {string.Join(",", fewer)} a tile that isn't under all of them, and slopes that share a tile share all of them");
             output.Add($"{id} is no longer under {string.Join(",", fewer)}, which {(fewer.Length == 1 ? "has" : "have")} other tiles now");
         }
+        if (find)
+        {
+            var old = editor.Under.Keys.Where(id => !byHand.Contains(id)).ToDictionary(id => id, id => editor.RoleOf(id));
+            foreach (var id in old.Keys) editor.Remove(id);
+            // A tile with an edge has its place already. One that was taken for the plain inside can be one with a bit of a slope.
+            uint[] free = [.. Enumerable.Range(0, (int)file.Count).Select(i => (uint)i).Where(id => !byHand.Contains(id) && editor.RoleOf(id) is null or "fill")];
+            var used = FindUnder(free, editor.Slopes is { Length: > 0 } slopes ? slopes : throw new CliError($"{Text.Quote(name)} has no slopes yet; add them with --role <ids>=slope, or name them with --box"), needsArt: true);
+            foreach (var (id, role) in old.Where(o => !used.Contains(o.Key))) output.Add($"{id} removed, was {role}");
+        }
         editor.Save(args.Positional[1]);
 
-        var roles = editor.Set(false)?.Tiles.Values.Select(w => TerrainRole.Of(w, 1)).ToHashSet() ?? [];
-        var missing = TerrainRole.Usual.Where(r => !roles.Contains(r)).ToArray();
         output.Insert(0, $"{Text.Quote(name)}: {editor.Set(false)?.Tiles.Count ?? 0} tiles, {editor.Set(true)?.Tiles.Count ?? 0} slope tiles{(editor.File.Source == file.Source ? ", nothing changed" : "")}");
-        if (missing.Length > 0) output.Add($"no tile yet for: {string.Join(", ", missing)}");
+        output.AddRange(Missing(editor.Set(false)));
+        output.AddRange(Problems(editor.File, editor.Set(false), editor.Set(true)));
         return string.Join("\n", output);
+
+        // Gives slopes the tiles that fit below them, and returns those.
+        HashSet<uint> FindUnder(uint[] candidates, uint[] slopes, bool needsArt)
+        {
+            var used = new HashSet<uint>();
+            if (Seams(editor.File, editor.Set(false), editor.Set(true), args.Get("fill") is { } fill ? file.ParseId(fill) : null, asked, needsArt) is not var (seams, plain)) return used;
+            var tileArt = new TilesetArt(file);
+            candidates = [.. candidates.Where(c => c != plain && TileShape.Of(file.Tiles.GetValueOrDefault(c)) is not { IsSlope: true } && Enumerable.Range(0, file.TileWidth).All(x => tileArt.IsVisible(c, x, 0)))];
+            var has = editor.Under.Values.SelectMany(s => s).ToHashSet();
+            foreach (var (over, tiles, isSure) in seams.Find(seams.Cut.Intersect(slopes).Where(s => !has.Contains(s)), candidates).ToArray())
+                foreach (var id in tiles)
+                {
+                    editor.PutUnder(id, over);
+                    used.Add(id);
+                    output.Add($"{id} {editor.RoleOf(id)}{(isSure ? "" : " CHECK")} (their edges go on in it)");
+                }
+            return used;
+        }
 
         void Suggest(uint[] ids)
         {
             if (ids.Length == 0) return;
-            var kept = ids.Where(id => editor.RoleOf(id) != null).ToArray();
+            var had = ids.Where(id => editor.RoleOf(id) != null).ToArray();
             var members = asked.Concat(given.SelectMany(g => g.Ids)).Concat(editor.Set(false)?.Tiles.Keys ?? Enumerable.Empty<uint>()).Concat(editor.Set(true)?.Tiles.Keys ?? Enumerable.Empty<uint>()).Except(removed).ToHashSet();
             var map = args.Get("from") is { } from ? new MapGuess(new TmxMap(from), args.Positional[0], args.GetAll("layer") ?? [], members) : null;
             var tileArt = new TilesetArt(file);
-            var flat = ids.Except(kept).Where(id => TileShape.Of(file.Tiles.GetValueOrDefault(id)) is not { IsSlope: true }).ToArray();
+            var flat = ids.Except(had).Where(id => TileShape.Of(file.Tiles.GetValueOrDefault(id)) is not { IsSlope: true }).ToArray();
             ArtGuess? art = null;
             var (check, empty, count) = (0, new List<uint>(), 0);
-            foreach (var id in ids.Except(kept))
+            uint[] slopes = [.. ids.Except(had).Except(flat)];
+            foreach (var id in slopes)
             {
-                if (!flat.Contains(id))
-                {
-                    editor.PutSlope(id);
-                    output.Add($"{id} slope (its collision shape is one)");
-                    count++;
-                    continue;
-                }
+                editor.PutSlope(id);
+                output.Add($"{id} slope (its collision shape is one)");
+                count++;
+            }
+            var under = slopes.Length == 0 ? [] : FindUnder(flat, slopes, needsArt: false);
+            count += under.Count;
+            foreach (var id in flat.Except(under))
+            {
                 var guess = map?.Of(id);
                 if (guess is not { IsSure: true })
                 {
@@ -85,8 +115,68 @@ static class TerrainCommand
             }
             if (count > 0) output.Insert(0, $"suggested roles for {count} tiles, {check} marked CHECK{(art == null ? "" : $"; the art was compared with tile {art.Fill} as the plain inside")}. They are guesses: look at \"tmxcli tileset {args.Positional[1]} --picture <out.png>\" and correct one with --role <id>=<role>");
             if (empty.Count > 0) output.Add($"empty tiles left out: {string.Join(",", empty)}");
-            if (kept.Length > 0) output.Add($"already had a role and kept it: {string.Join(",", kept)}");
+            if (had.Length > 0) output.Add($"already had a role and kept it: {string.Join(",", had)}");
         }
+    }
+
+    /// <summary>The slopes of a terrain that have one plain shape.</summary>
+    static Dictionary<uint, SlopeTile> Shapes(TsxFile file, WangSet? slopes) => (slopes?.Tiles.Where(t => t.Value[WangSet.Top] <= 1) ?? []).Select(t => (t.Key, Shape: TileShape.Of(file.Tiles.GetValueOrDefault(t.Key))))
+        .Where(t => t.Shape != null).ToDictionary(t => t.Key, t => new SlopeTile(t.Shape!, file.TileWidth, file.TileHeight));
+
+    /// <summary>How the slopes' edges go on below them, and the plain inside they are compared with. Null when there are no slopes or, unless it is needed, no art to tell.</summary>
+    /// <param name="more">Tiles that the plain inside can also be one of.</param>
+    static (SlopeSeams Seams, uint Plain)? Seams(TsxFile file, WangSet? flat, WangSet? slopes, uint? fill, uint[] more, bool needsArt)
+    {
+        var shapes = Shapes(file, slopes);
+        if (shapes.Count == 0) return null;
+        try
+        {
+            var art = new TilesetArt(file);
+            uint[] inside = [.. flat?.Tiles.Where(t => TerrainRole.Of(t.Value, 1) == default(TerrainRole)).Select(t => t.Key) ?? []];
+            if (inside.Length == 0) inside = [.. more.Except(shapes.Keys)];
+            if (fill == null && inside.Length == 0) throw new CliError("no tile is the terrain's plain inside yet, which goes under the other slopes; name it with --fill <id>");
+            var plain = new ArtGuess(art, inside, fill).Fill;
+            return (new(art, shapes, plain), plain);
+        }
+        catch (CliError) when (!needsArt) { return null; }
+    }
+
+    /// <summary>What is wrong with a terrain's slopes: shapes that don't meet, and what is below them.</summary>
+    static IEnumerable<string> Problems(TsxFile file, WangSet? flat, WangSet? slopes)
+    {
+        if (slopes is not { HasRoles: true }) yield break;
+        var shapes = Shapes(file, slopes);
+        foreach (var gap in SlopeGaps.Find([.. shapes.Select(s => ($"slope {s.Key}", s.Value))], file.TileWidth, file.TileHeight)) yield return gap;
+        if (Seams(file, flat, slopes, null, [], needsArt: false)?.Seams is not { } seams) yield break;
+        var under = shapes.Keys.ToDictionary(s => s, s => slopes.Tiles.Where(t => t.Value[WangSet.Top] > 1 && t.Value[WangSet.Top] == slopes.Tiles[s][WangSet.Bottom]).Select(t => t.Key).ToArray());
+        var bad = under.SelectMany(u => u.Value.Where(t => seams.IsBad(u.Key, t)).Select(t => (Slope: u.Key, Tile: t))).ToArray();
+        if (bad.Length > 0) yield return $"these don't fit the art of the slope above them: {string.Join(", ", bad.GroupBy(b => b.Tile).Select(g => $"{g.Key} under {string.Join(",", g.Select(b => b.Slope))}"))}. --find-under looks for others";
+        uint[] without = [.. seams.Cut.Where(s => under[s].Length == 0)];
+        if (without.Length > 0) yield return $"no tile yet for: under:{string.Join(",", without)}, whose art looks cut off above the plain inside. --find-under looks for one";
+    }
+
+    /// <summary>The terrains of a tileset, with what is missing or wrong.</summary>
+    static string List(TsxFile file, Arguments args)
+    {
+        if (new[] { "id", "box", "from", "layer", "fill", "role", "remove", "find-under" }.FirstOrDefault(args.Has) is { } option) throw new CliError($"--{option} changes the tileset; give the path to write it to as well, which can be the same");
+        var sets = WangSet.AllOf(file);
+        string[] all = [.. sets.Select(s => s.Terrain).Distinct()];
+        if (args.Get("name") is { } name && !all.Contains(name)) throw new CliError($"no terrain named {Text.Quote(name)}. Terrains: {string.Join(", ", all.Select(Text.Quote).DefaultIfEmpty("none"))}");
+        return all.Length == 0 ? "no terrains" : string.Join("\n", all.Where(n => !args.Has("name") || n == args.Get("name")).SelectMany(n =>
+        {
+            var (flat, slopes) = (sets.FirstOrDefault(s => s.Terrain == n && !s.IsSlopes), sets.FirstOrDefault(s => s.Terrain == n && s.IsSlopes));
+            if (flat is { HasRoles: false }) return [$"{Text.Quote(n)}: {flat.Tiles.Count} tiles, made in Tiled in other terms than the roles"];
+            return (IEnumerable<string>)[$"{Text.Quote(n)}: {flat?.Tiles.Count ?? 0} tiles, {slopes?.Tiles.Count ?? 0} slope tiles", .. Roles(flat), .. Roles(slopes), .. Missing(flat), .. Problems(file, flat, slopes)];
+        }));
+
+        static IEnumerable<string> Roles(WangSet? set) => set?.Tiles.Keys.GroupBy(set.Describe).Select(g => $"  {g.Key}: {string.Join(",", g)}") ?? [];
+    }
+
+    static string[] Missing(WangSet? flat)
+    {
+        var roles = flat?.Tiles.Values.Select(w => TerrainRole.Of(w, 1)).ToHashSet() ?? [];
+        var missing = TerrainRole.Usual.Where(r => !roles.Contains(r)).ToArray();
+        return missing.Length == 0 ? [] : [$"no tile yet for: {string.Join(", ", missing)}"];
     }
 
     static (uint[] Ids, string Role) ParseRole(TsxFile file, string option)

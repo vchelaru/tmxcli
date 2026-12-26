@@ -64,6 +64,8 @@ class TerrainEditor(TsxFile original, string terrain)
 
     public WangSet? Set(bool slopes) => WangSet.AllOf(File).FirstOrDefault(s => s.Name == (slopes ? WangSet.SlopesOf(terrain) : terrain));
 
+    public uint[] Slopes => [.. Set(true)?.Tiles.Where(t => t.Value[WangSet.Top] <= 1).Select(t => t.Key) ?? []];
+
     /// <summary>The tiles that go below slopes, with those slopes.</summary>
     public Dictionary<uint, uint[]> Under => Set(true)?.Tiles.Where(t => t.Value[WangSet.Top] > 1).ToDictionary(t => t.Key, t => SlopesOver(t.Value[WangSet.Top])) ?? [];
 

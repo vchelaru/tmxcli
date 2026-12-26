@@ -186,8 +186,7 @@ class TerrainPainter
         var choices = tiles.SlopeChoices(rises).ToArray();
         var rest = drawn.Where(d => d.Value == what).Select(d => (X: d.Key % map.Width, Y: d.Key / map.Width)).ToHashSet();
         var (w, h) = (map.TileWidth, map.TileHeight);
-        // Shapes are drawn by hand, so their ends can be a little off.
-        var close = Math.Max(0.5, Math.Min(w, h) / 32.0);
+        var close = SlopeGaps.Close(w, h);
         while (rest.Count > 0)
         {
             var slope = new HashSet<(int X, int Y)>();
@@ -210,7 +209,7 @@ class TerrainPainter
             var direction = rises ? "up to the right" : "down to the right";
             throw new CliError($"{tiles.Name} has no slope tiles that go {direction} over the {slope.Count} {what} at {left},{top}, {right - left + 1} wide and {bottom - top + 1} high. " +
                 (sizes.Count == 0 ? $"It has none that go {direction} at all" : $"It has them {string.Join(", ", sizes.Select(s => $"{s.Item1} wide and {s.Item2} high"))}; draw one of those, and repeat it a cell further and higher for a longer slope") +
-                $". {tiles.Remedy("slope")}");
+                $". {tiles.Remedy("slope")}{string.Concat(SlopeGaps.Find([.. choices.Select(c => (map.TileName(c.Gid), tiles.Slopes[c.Gid]))], w, h).Select(g => $"\n{g}"))}");
 
             List<((int X, int Y) Cell, uint Gid)>? Climb((int X, int Y) cell, (double X, double Y) from, int count)
             {
