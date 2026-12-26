@@ -59,7 +59,7 @@ static class Help
             "tmxcli find Level1Map.tmx --type Door"),
         new("render",
             "Render the map, a box or chosen layers to a PNG",
-            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]\n                      [--collision] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
+            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]\n                      [--collision [--engine frb1|frb2]] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
             $$"""
             Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel unless --scale is given.
             --layer <name>   Draw only this layer, even if it is hidden. Repeat for more.
@@ -69,8 +69,12 @@ static class Help
                              items placed in the screen it inherits from are missing.
             --scale <n>      Enlarge the picture, markers included, 1 to 8 times with hard pixel edges.
             --collision      Draw the collision shapes over the art, in a color per type, with a key below the picture. They come from the
-                             shapes on the .tsx's tiles, as in the game, and from every layer, hidden ones too. A type that has no shapes
-                             at all fills its cells. A tile whose type has shapes on other tiles but none on it has no collision.
+                             shapes on the .tsx's tiles, as in the game, and from every tile layer, hidden ones too. A type counts if its
+                             name ends in Collision or any of its tiles has a shape.
+            --engine frb1|frb2
+                             How the game treats a tile without a shape whose type has shapes on other tiles: FlatRedBall 1 gives it no
+                             collision, FlatRedBall 2 a full cell. Read from the closest .csproj above the map in its git repository that
+                             references FlatRedBall, so it is rarely needed. Without one it is frb2. The output says which was used.
             --layers "<changes>"
                              Show or hide layers by name: +<name> shows, -<name> hides, and * stands for any text. Applied in
                              order to the layers the map shows (all with --hidden), so "-Boots_* +Boots_Closed" shows just
@@ -219,7 +223,7 @@ static class Help
             "tmxcli tile StandardTileset.tsx StandardTileset.tsx --id 42 --id 43 --type SolidCollision"),
         new("diff",
             "List the cells that differ between two maps or two areas, per layer",
-            "tmxcli diff <a.tmx> <b.tmx> [--box x,y,w,h [--to x,y] [--mirror h|v]] [--collision [--layers <changes>]]",
+            "tmxcli diff <a.tmx> <b.tmx> [--box x,y,w,h [--to x,y] [--mirror h|v]] [--collision [--layers <changes>]] [--engine frb1|frb2]",
             $$"""
             Layers are matched by name and tiles by tileset name and id, so a different tileset order doesn't count as a change.
             Prints a count and bounds per layer, each change as "old -> new" with its cells, and the layers only one map has.
@@ -234,6 +238,9 @@ static class Help
                               how much of the cell each type covers.
             --layers "<changes>"
                               Which layers' collision counts, with -, + and = as in "tmxcli render".
+            --engine frb1|frb2
+                              How collision is made, as in "tmxcli render", for --collision and --mirror. A map without a project, such as
+                              one extracted with "git show", takes the other map's.
             {{Coords}}
             """,
             "tmxcli diff old.tmx Level1Map.tmx"),

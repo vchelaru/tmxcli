@@ -18,16 +18,25 @@ record CollisionShape(string Type, (double X, double Y)[] Points)
 }
 
 /// <summary>
-/// The collision shapes of a map's tiles, made as the game's LayeredTileMap and GameScreen do: a type that has shapes on any of its
-/// tiles comes from those shapes, so its tiles without one have no collision, and any other collision type fills the whole cell.
+/// The collision shapes of a map's tiles, made as the game does.
+/// FlatRedBall 1 (LayeredTileMap): a type that has shapes on any of its tiles comes from those shapes, so its tiles without one have no
+/// collision, and any other collision type fills the whole cell.
+/// FlatRedBall 2 (TileMapCollisions): each tile has its own shapes, or fills the whole cell when it has none.
 /// </summary>
-class Collision(TmxMap map)
+class Collision(TmxMap map, Engine engine)
 {
     /// <summary>The types with shapes, and the shapes of each tile that has them, by gid without flips.</summary>
     readonly HashSet<string> shapedTypes = [.. map.Tilesets.SelectMany(t => t.Details.Objects.Keys.Select(id => t.Details.Types.GetValueOrDefault(id))).OfType<string>()];
 
     /// <summary>Every collision type of the map's tilesets, in tile order.</summary>
     public string[] Types => [.. map.Tilesets.SelectMany(t => t.Details.Types.OrderBy(p => p.Key).Select(p => p.Value)).Where(t => IsCollision(t) || shapedTypes.Contains(t)).Distinct()];
+
+    /// <summary>A warning about the map's objects that FlatRedBall 2 also makes collision from, or nothing.</summary>
+    public string[] ObjectWarning()
+    {
+        var count = engine == Engine.Frb1 ? 0 : map.Objects.Count(o => o.Shape is "rectangle" or "polygon" && o.Type is { } type && (IsCollision(type) || shapedTypes.Contains(type)));
+        return count == 0 ? [] : [$"not included: {count} collision objects on object layers in {map.File}; \"tmxcli objects\" lists them"];
+    }
 
     static bool IsCollision(string type) => type.EndsWith("Collision", StringComparison.Ordinal);
 
@@ -37,7 +46,7 @@ class Collision(TmxMap map)
         var cells = Enumerable.Repeat(Array.Empty<CollisionShape>(), map.Width * map.Height).ToArray();
         foreach (var (layer, replaces) in layers)
         {
-            // The game takes a layer's shapes from the tileset of its first tile only.
+            // FlatRedBall 1 takes a layer's shapes from the tileset of its first tile only.
             var first = layer.Gids.FirstOrDefault(g => g != 0);
             if (first == 0) continue;
             var tileset = map.TileOf(first).Tileset;
@@ -59,9 +68,18 @@ class Collision(TmxMap map)
     {
         var (tileset, id) = map.TileOf(gid);
         var type = tileset.Details.Types.GetValueOrDefault(id);
+        if (engine == Engine.Frb2) return Frb2ShapesOf();
         if (tileset.Details.Objects.TryGetValue(id, out var objects))
             return tileset != layerTileset ? [] : [.. objects.Select(o => new CollisionShape(o.Type is { Length: > 0 } own ? own : type ?? layerName, [.. PointsOf(o, map.TileName(gid)).Select(Flip)]))];
         return type != null && IsCollision(type) && !shapedTypes.Contains(type) ? [new(type, Rectangle(0, 0, map.TileWidth, map.TileHeight))] : [];
+
+        CollisionShape[] Frb2ShapesOf()
+        {
+            // Other kinds of shapes are ignored, and a tile that has only those counts as having none.
+            var shapes = tileset.Details.Objects.GetValueOrDefault(id, []).Where(o => o.Shape is "rectangle" or "polygon").ToArray();
+            if (shapes.Length > 0) return [.. shapes.Select(o => new CollisionShape(type ?? layerName, [.. PointsOf(o, map.TileName(gid)).Select(Flip)]))];
+            return type != null && (IsCollision(type) || shapedTypes.Contains(type)) ? [new(type, Rectangle(0, 0, map.TileWidth, map.TileHeight))] : [];
+        }
 
         (double X, double Y) Flip((double X, double Y) p)
         {

@@ -6,7 +6,7 @@ Run `tmxcli --help` for the command list and `tmxcli <command> --help` for each 
 
 Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude: [`.claude/skills/tmxcli/SKILL.md`](.claude/skills/tmxcli/SKILL.md), which also ships in the release zip.
 
-It is a general Tiled tool, with some support for FlatRedBall games: `render --glue` reads Glue screens, and collision follows FlatRedBall's `GameplayLayer` and `*Collision` tile types.
+It is a general Tiled tool, with some support for FlatRedBall games: `render --glue` reads Glue screens, and `--collision` makes shapes from `*Collision` tile types the way FlatRedBall 1 or 2 does, whichever the map's project uses.
 
 ## Known limits
 
@@ -14,4 +14,5 @@ It is a general Tiled tool, with some support for FlatRedBall games: `render --g
 - Tile animations in a `.tsx` are edited with `aecli`. Collision shapes, terrains and tilesets embedded in a map can't be edited.
 - `object` can't rotate objects or edit ones that come from a template.
 - `render --glue` only marks positions; it doesn't draw the items' art or read items from a base screen.
+- `--collision` covers tile layers only. FlatRedBall 2 also makes collision from objects; the output says when a map has some.
 - `render` skips object groups and parallax, and refuses layers with a pixel offset.

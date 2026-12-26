@@ -1,7 +1,7 @@
 namespace TmxCli;
 
 /// <summary>Draws collision shapes over a picture of a box of the map, translucent and outlined, with a color per type.</summary>
-class CollisionOverlay(TmxMap map, CellBox box, int scale)
+class CollisionOverlay(TmxMap map, CellBox box, int scale, CollisionRule rule)
 {
     // By a type's place in the tilesets, so a type looks the same in every picture of the game's maps.
     static readonly byte[][] Colors =
@@ -9,8 +9,8 @@ class CollisionOverlay(TmxMap map, CellBox box, int scale)
         [255, 0, 0], [255, 255, 255], [255, 220, 0], [160, 90, 30], [0, 220, 255], [90, 0, 200], [255, 120, 0], [255, 0, 200], [120, 200, 0], [0, 60, 255], [0, 160, 110], [130, 130, 130],
     ];
 
-    readonly Collision collision = new(map);
-    readonly List<string> types = [.. new Collision(map).Types];
+    readonly Collision collision = new(map, rule.Engine);
+    readonly List<string> types = [.. new Collision(map, rule.Engine).Types];
     /// <summary>The types drawn so far, for the key.</summary>
     readonly SortedSet<int> used = [];
 
@@ -71,6 +71,6 @@ class CollisionOverlay(TmxMap map, CellBox box, int scale)
         static int EntryWidth(string name) => swatch + padding + PixelFont.Width(name) * textScale + padding;
     }
 
-    /// <summary>What to print: each type's color.</summary>
-    public string Describe() => used.Count == 0 ? "no collision" : "collision: " + string.Join(", ", used.Select(t => $"{types[t]} #{Convert.ToHexStringLower(ColorOf(t))}"));
+    /// <summary>What to print: the rule and each type's color.</summary>
+    public string Describe() => string.Join("\n", [$"{rule}", .. collision.ObjectWarning(), used.Count == 0 ? "no collision" : "collision: " + string.Join(", ", used.Select(t => $"{types[t]} #{Convert.ToHexStringLower(ColorOf(t))}"))]);
 }

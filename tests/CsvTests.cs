@@ -25,7 +25,7 @@ public class CsvTests
     {
         var (csv, gzip) = (Write(Csv), SmallMap("L", Gids));
         Assert.Equal("all cells are the same", Cli.Run("diff", csv, gzip));
-        Assert.Equal("the collision is the same", Cli.Run("diff", csv, gzip, "--box", "0,0,3,2", "--collision"));
+        Assert.StartsWith("the collision is the same\n", Cli.Run("diff", csv, gzip, "--box", "0,0,3,2", "--collision"));
         foreach (var command in new[] { "info", "find --type Door", "tiles --layer L --box 0,0,3,2" })
         {
             var (name, options) = (command.Split(' ')[0], command.Split(' ')[1..]);

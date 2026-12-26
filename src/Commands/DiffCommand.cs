@@ -4,10 +4,11 @@ static class DiffCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("diff", argv, 2, "box to mirror layers", "collision");
+        var args = new Arguments("diff", argv, 2, "box to mirror layers engine", "collision");
         var (a, b) = (new TmxMap(args.Positional[0]), new TmxMap(args.Positional[1]));
         if (!args.Has("box") && (args.Has("to") || args.Has("mirror"))) throw new CliError("--to and --mirror need --box, the area to compare");
         if (args.Has("layers") && !args.Has("collision")) throw new CliError("--layers says whose collision counts, so it needs --collision");
+        if (args.Has("engine") && !args.Has("collision") && !args.Has("mirror")) throw new CliError("--engine says how collision is made, so it needs --collision or --mirror");
         if (!args.Has("box") && (a.Width != b.Width || a.Height != b.Height)) throw new CliError($"the maps differ in size: {a.Width}x{a.Height} and {b.Width}x{b.Height}");
 
         var box = args.Get("box") is { } area ? CellBox.Parse(a, area) : a.Whole;
@@ -18,15 +19,20 @@ static class DiffCommand
         var cells = (from y in Enumerable.Range(0, box.Height) from x in Enumerable.Range(0, box.Width)
                      select (A: mirror.CellIn(box, x, y) is var (fromX, fromY) ? fromY * a.Width + fromX : 0, B: (toY + y) * b.Width + toX + x)).ToArray();
 
-        var output = args.Has("collision") ? CompareCollision(a, b, cells, mirror, args.Get("layers") ?? "") : CompareTiles(a, b, cells, mirror);
-        return output.Count == 0 ? args.Has("collision") ? "the collision is the same" : "all cells are the same" : string.Join("\n", output);
+        var rules = args.Has("collision") || mirror != default ? CollisionRule.ForBoth(a.File, b.File, args.Get("engine")) : default;
+        if (!args.Has("collision")) return CompareTiles(a, b, cells, mirror, rules) is { Count: > 0 } tiles ? string.Join("\n", tiles) : "all cells are the same";
+        var output = CompareCollision(a, b, cells, mirror, args.Get("layers") ?? "", rules);
+        if (output.Count == 0) output.Add("the collision is the same");
+        output.Add(rules.A.Engine == rules.B.Engine ? $"{rules.A}" : $"{a.File}: {rules.A}\n{b.File}: {rules.B}");
+        output.AddRange(new[] { new Collision(a, rules.A.Engine).ObjectWarning(), new Collision(b, rules.B.Engine).ObjectWarning() }.SelectMany(w => w).Distinct());
+        return string.Join("\n", output);
     }
 
-    static List<string> CompareTiles(TmxMap a, TmxMap b, (int A, int B)[] cells, Mirror mirror)
+    static List<string> CompareTiles(TmxMap a, TmxMap b, (int A, int B)[] cells, Mirror mirror, (CollisionRule A, CollisionRule B) rules)
     {
         // Layers are matched by name, so a name used twice is an error.
         foreach (var map in new[] { a, b }) foreach (var layer in map.Layers) map.FindLayer(layer.Name);
-        var isSame = mirror == default ? null : new MirroredTiles(a, b);
+        var isSame = mirror == default ? null : new MirroredTiles(a, b, rules);
 
         var output = new List<string>();
         foreach (var layer in a.Layers)
@@ -41,16 +47,16 @@ static class DiffCommand
         return output;
     }
 
-    static List<string> CompareCollision(TmxMap a, TmxMap b, (int A, int B)[] cells, Mirror mirror, string layers)
+    static List<string> CompareCollision(TmxMap a, TmxMap b, (int A, int B)[] cells, Mirror mirror, string layers, (CollisionRule A, CollisionRule B) rules)
     {
-        var (shapesA, shapesB) = (ShapesOf(a), ShapesOf(b));
+        var (shapesA, shapesB) = (ShapesOf(a, rules.A), ShapesOf(b, rules.B));
         var output = new List<string>();
         AddChanges(output, "collision", b.Width, cells
             .Select(c => (Cell: c.B, Old: CollisionArea.Of(a, shapesA[c.A].Select(s => mirror.Shape(s, a))), New: CollisionArea.Of(b, shapesB[c.B])))
             .Where(c => !c.Old.IsSameAs(c.New)).Select(c => (c.Cell, $"{c.Old} -> {c.New}{(c.Old.ToString() == c.New.ToString() ? " (another shape)" : "")}")));
         return output;
 
-        CollisionShape[][] ShapesOf(TmxMap map) => new Collision(map).Of(new LayerView([], [.. map.Layers.Select(l => new CollisionLayer(l, false))]).Change(map, layers).Collision);
+        CollisionShape[][] ShapesOf(TmxMap map, CollisionRule rule) => new Collision(map, rule.Engine).Of(new LayerView([], [.. map.Layers.Select(l => new CollisionLayer(l, false))]).Change(map, layers).Collision);
     }
 
     static void AddChanges(List<string> output, string name, int mapWidth, IEnumerable<(int Cell, string Change)> all)
@@ -69,10 +75,10 @@ static class DiffCommand
     /// Whether a tile with other flips is still the same thing, as a plain floor tile is when mirrored: it has the same collision,
     /// or it has none and looks the same.
     /// </summary>
-    class MirroredTiles(TmxMap a, TmxMap b)
+    class MirroredTiles(TmxMap a, TmxMap b, (CollisionRule A, CollisionRule B) rules)
     {
         readonly Canvas canvasA = new(a, new(0, 0, 1, 1)), canvasB = new(b, new(0, 0, 1, 1));
-        readonly Collision collisionA = new(a), collisionB = new(b);
+        readonly Collision collisionA = new(a, rules.A.Engine), collisionB = new(b, rules.B.Engine);
         readonly Dictionary<(uint, uint), bool> known = [];
 
         public bool Match(uint tileA, uint tileB)

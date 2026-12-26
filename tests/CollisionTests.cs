@@ -16,6 +16,7 @@ public class CollisionTests
         """, ".tsx"));
 
     readonly string png = NewSmallPath(".png");
+    string output = "";
 
     // The layers are hidden, so only collision shows.
     static string Map(params (string Name, uint[] Gids)[] layers) =>
@@ -23,7 +24,7 @@ public class CollisionTests
 
     ImageResult Render(string map, params string[] options)
     {
-        Cli.Run(["render", map, png, "--collision", .. options]);
+        output = Cli.Run(["render", map, png, "--collision", .. options]);
         return ReadPng(png);
     }
 
@@ -55,11 +56,104 @@ public class CollisionTests
     }
 
     [Fact]
-    public void ATypeWithoutShapesFillsItsCellsAndATileMissingItsTypesShapeHasNone()
+    public void ATypeWithoutShapesFillsItsCellsAndATileMissingItsTypesShapeDependsOnTheEngine()
     {
         var map = Map(("L", [1, 3, 4, 0, 1, 0]));
-        Assert.Equal("#.p.#.", Cells(Render(map)));
-        Assert.EndsWith("\ncollision: SolidCollision #ff0000, PitCollision #ffffff", Cli.Run("render", map, png, "--collision"));
+        Assert.Equal("#.p.#.", Cells(Render(map, "--engine", "frb1")));
+        Assert.EndsWith("\ncollision rule: frb1 (--engine)\ncollision: SolidCollision #ff0000, PitCollision #ffffff", output);
+        Assert.Equal("##p.#.", Cells(Render(map, "--engine", "frb2")));
+        // Unknown: a tile that may be solid is shown.
+        Assert.Equal("##p.#.", Cells(Render(map)));
+        Assert.Contains("\ncollision rule: frb2 (the default: ", output);
+    }
+
+    /// <summary>A map in a Content folder below a project with this reference, and its tileset.</summary>
+    static string MapInProject(string? reference, string gitAt = ".")
+    {
+        var root = Directory.CreateDirectory(Path.Combine(FolderWithoutTilesets, Path.GetRandomFileName())).FullName;
+        var content = Directory.CreateDirectory(Path.Combine(root, "Game", "Content")).FullName;
+        if (reference != null) File.WriteAllText(Path.Combine(root, "Game.csproj"), $"<Project><ItemGroup>{reference}</ItemGroup></Project>");
+        // The closest project doesn't say which engine it is.
+        File.WriteAllText(Path.Combine(root, "Game", "Other.csproj"), "<Project/>");
+        if (gitAt != "") Directory.CreateDirectory(Path.Combine(root, gitAt, ".git"));
+        foreach (var file in new[] { Shapes + ".tsx", "two.tsx", "art.png" }) File.Copy(Path.Combine(Path.GetDirectoryName(SmallTileset)!, file), Path.Combine(content, file));
+        var map = Path.Combine(content, "Map.tmx");
+        File.Copy(Map(("L", [1, 3, 4, 0, 1, 0])), map);
+        return map;
+    }
+
+    [Theory]
+    [InlineData("<PackageReference Include=\"FlatRedBall2.MonoGame\" />", ".", "##p.#.", "frb2 (Game.csproj)")]
+    [InlineData("<ProjectReference Include=\"..\\src\\FlatRedBall2.csproj\" />", ".", "##p.#.", "frb2 (Game.csproj)")]
+    [InlineData("<ProjectReference Include=\"..\\FlatRedBall\\FlatRedBallDesktopGL.csproj\" />", ".", "#.p.#.", "frb1 (Game.csproj)")]
+    [InlineData("<PackageReference Include=\"MonoGame.Framework.DesktopGL\" />", ".", "##p.#.", "frb2 (the default: ")]
+    // Without a repository, or above it, the project may be unrelated.
+    [InlineData("<PackageReference Include=\"FlatRedBallDesktopGL\" />", "", "##p.#.", "frb2 (the default: ")]
+    [InlineData("<PackageReference Include=\"FlatRedBallDesktopGL\" />", "Game", "##p.#.", "frb2 (the default: ")]
+    [InlineData("<PackageReference Include=\"FlatRedBallDesktopGL\" />", ".", "#.p.#.", "frb1 (Game.csproj)")]
+    public void TheEngineComesFromTheMapsProject(string reference, string gitAt, string cells, string rule)
+    {
+        Assert.Equal(cells, Cells(Render(MapInProject(reference, gitAt))));
+        Assert.Contains($"\ncollision rule: {rule}", output);
+    }
+
+    [Fact]
+    public void DiffUsesTheSameRuleForAMapOutsideAProject()
+    {
+        const string frb1 = "<PackageReference Include=\"FlatRedBallDesktopGL\" />", frb2 = "<PackageReference Include=\"FlatRedBall2.MonoGame\" />";
+        var (one, two, loose) = (MapInProject(frb1), MapInProject(frb2), MapInProject(null));
+        Assert.Equal("the collision is the same\ncollision rule: frb1 (Game.csproj)", Cli.Run("diff", loose, one, "--collision"));
+        Assert.Equal("the collision is the same\ncollision rule: frb1 (Game.csproj)", Cli.Run("diff", one, loose, "--collision"));
+        Assert.Equal($"collision 1 cells differ, bounds 1,0,1,1\n none -> SolidCollision 100% x1\n  0: 1\n{one}: collision rule: frb1 (Game.csproj)\n{two}: collision rule: frb2 (Game.csproj)",
+            Cli.Run("diff", one, two, "--collision"));
+        Assert.StartsWith("the collision is the same\n", Cli.Run("diff", one, two, "--collision", "--engine", "frb2"));
+        // Tile 2 mirrored: a full cell collides the same, while a tile without collision is compared by its art.
+        var mirrored = Map(("L", [3, 3 | H, 0, 0, 0, 0]));
+        string Mirror(string engine) => Cli.Run("diff", mirrored, mirrored, "--box", "0,0,1,1", "--to", "1,0", "--mirror", "h", "--engine", engine);
+        Assert.Equal("all cells are the same", Mirror("frb2"));
+        var plain = Map(("L", [3, 3, 0, 0, 0, 0]));
+        string Plain(string engine) => Cli.Run("diff", plain, plain, "--box", "0,0,1,1", "--to", "1,0", "--mirror", "h", "--engine", engine);
+        Assert.Equal("all cells are the same", Plain("frb2"));
+        Assert.Contains("1 cells differ", Plain("frb1"));
+    }
+
+    [Fact]
+    public void InFrb2EveryTilesetOfALayerCountsAndOtherShapesAreIgnored()
+    {
+        Assert.Equal(".#....", Cells(Render(Map(("L", [5, 1, 0, 0, 0, 0])), "--engine", "frb2")));
+        // 0 has only an ellipse, so it fills its cell. 1 has an ellipse and its lower half. 2 names another type on its shape.
+        var tileset = Path.GetFileNameWithoutExtension(Write("""
+            <tileset name="x" tilewidth="2" tileheight="2" tilecount="4" columns="2"><image source="art.png" width="4" height="4"/>
+            <tile id="0" type="SolidCollision"><objectgroup><object id="0" x="0" y="0" width="2" height="2"><ellipse/></object></objectgroup></tile>
+            <tile id="1" type="SolidCollision"><objectgroup><object id="0" x="0" y="0" width="2" height="2"><ellipse/></object><object id="1" x="0" y="1" width="2" height="1"/></objectgroup></tile>
+            <tile id="2" type="SolidCollision"><objectgroup><object id="0" type="PitCollision" x="0" y="0" width="2" height="2"/></objectgroup></tile></tileset>
+            """, ".tsx"));
+        var image = Render(Write(MapXml(LayerXml("L", [1, 2, 3, 0, 0, 0], " visible=\"0\""), tilesets: tileset)), "--engine", "frb2");
+        Assert.Equal("#.#", string.Concat(new[] { 0.5, 2.5, 4.5 }.Select(x => At(image, 1, x, 0.5))));
+        Assert.Equal("###", string.Concat(new[] { 0.5, 2.5, 4.5 }.Select(x => At(image, 1, x, 1.5))));
+        Assert.EndsWith("\ncollision: SolidCollision #ff0000", output);
+    }
+
+    [Fact]
+    public void SaysWhenFrb2CollisionObjectsAreMissing()
+    {
+        var map = Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0]) +
+            " <objectgroup id=\"2\" name=\"O\">\r\n  <object id=\"1\" type=\"PitCollision\" x=\"0\" y=\"0\" width=\"4\" height=\"2\"/>\r\n  <object id=\"2\" type=\"Door\" x=\"0\" y=\"0\" width=\"4\" height=\"2\"/>\r\n </objectgroup>\r\n", tilesets: $"{Shapes} two"));
+        const string warning = "\nnot included: 1 collision objects on object layers in ";
+        Render(map, "--engine", "frb2");
+        Assert.Contains(warning, output);
+        Assert.Contains(warning, Cli.Run("diff", map, map, "--collision", "--engine", "frb2"));
+        Render(map, "--engine", "frb1");
+        Assert.DoesNotContain("not included", output);
+    }
+
+    [Fact]
+    public void RefusesAnEngineItDoesntKnowOrThatDoesNothing()
+    {
+        var map = Map(("L", [1, 0, 0, 0, 0, 0]));
+        Assert.Contains("--engine takes frb1 or frb2: frb3", Assert.Throws<CliError>(() => Render(map, "--engine", "frb3")).Message);
+        Assert.Contains("needs --collision", Assert.Throws<CliError>(() => Cli.Run("render", map, png, "--engine", "frb1")).Message);
+        Assert.Contains("needs --collision or --mirror", Assert.Throws<CliError>(() => Cli.Run("diff", map, map, "--engine", "frb1")).Message);
     }
 
     [Theory]
@@ -118,7 +212,7 @@ public class CollisionTests
     }
 
     [Fact]
-    public void ALayersShapesComeFromTheTilesetOfItsFirstTile() => Assert.Equal("......", Cells(Render(Map(("L", [5, 1, 0, 0, 0, 0])))));
+    public void InFrb1ALayersShapesComeFromTheTilesetOfItsFirstTile() => Assert.Equal("......", Cells(Render(Map(("L", [5, 1, 0, 0, 0, 0])), "--engine", "frb1")));
 
     [Fact]
     public void RefusesOtherShapesOnlyWhenCollisionIsAsked()
@@ -128,7 +222,7 @@ public class CollisionTests
             <tile id="0" type="SolidCollision"><objectgroup><object id="0" x="0" y="0" width="2" height="2"><ellipse/></object></objectgroup></tile></tileset>
             """, ".tsx"));
         var map = Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0]), tilesets: tileset));
-        Assert.Contains("not a plain rectangle or polygon", Assert.Throws<CliError>(() => Render(map)).Message);
+        Assert.Contains("not a plain rectangle or polygon", Assert.Throws<CliError>(() => Render(map, "--engine", "frb1")).Message);
         Cli.Run("render", map, png);
     }
 }

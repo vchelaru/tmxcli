@@ -40,7 +40,7 @@ public class AreaDiffTests
         // From the original, since the areas could overlap.
         Cli.Run(["copy", level, output, "--from", level, "--all-layers", .. options]);
         Assert.Equal("all cells are the same", Cli.Run(["diff", level, output, .. options]));
-        Assert.Equal("the collision is the same", Cli.Run(["diff", level, output, "--collision", .. options]));
+        Assert.StartsWith("the collision is the same\n", Cli.Run(["diff", level, output, "--collision", .. options]));
         Cli.Run("set", output, output, "--layer", "GameplayLayer", "--at", "22,7", "--tile", "StandardTileset:12", "--flip", "D");
         Assert.StartsWith("GameplayLayer 1 cells differ, bounds 22,7,1,1\n", Cli.Run(["diff", level, output, .. options]));
         Assert.StartsWith("collision 1 cells differ, bounds 22,7,1,1\n", Cli.Run(["diff", level, output, "--collision", .. options]));
@@ -64,7 +64,7 @@ public class AreaDiffTests
     {
         // Full squares above; below, one made of two halves on two layers, then a half, then a slope.
         var map = Map(("A", [1, 1, 1, 3, 0, 0]), ("B", [0, 0, 0, 4, 4, 2]));
-        Assert.Equal("collision 2 cells differ, bounds 1,1,2,1\n SolidCollision 100% -> SolidCollision 50% x1\n  1: 1\n SolidCollision 100% -> SolidCollision 75% x1\n  1: 2",
+        Assert.StartsWith("collision 2 cells differ, bounds 1,1,2,1\n SolidCollision 100% -> SolidCollision 50% x1\n  1: 1\n SolidCollision 100% -> SolidCollision 75% x1\n  1: 2\n",
             Diff(map, "--collision", "--box", "0,0,3,1", "--to", "0,1"));
         // =B clears what A has below, and -A leaves only B.
         Assert.Contains("SolidCollision 100% -> SolidCollision 50% x2", Diff(map, "--collision", "--box", "0,0,2,1", "--to", "0,1", "--layers", "=B"));
@@ -76,13 +76,13 @@ public class AreaDiffTests
     public void MirrorsSlopes(string direction, uint right, uint wrong)
     {
         string Compare(uint flip) => Diff(Map(("L", [2, 0, 0, 2 | flip, 0, 0])), "--collision", "--box", "0,0,1,1", "--to", "0,1", "--mirror", direction);
-        Assert.Equal("the collision is the same", Compare(right));
+        Assert.StartsWith("the collision is the same\n", Compare(right));
         Assert.Contains("(another shape)", Compare(wrong));
     }
 
     [Fact]
     public void SaysWhenOnlyTheShapeDiffers() =>
-        Assert.Equal("collision 1 cells differ, bounds 1,0,1,1\n SolidCollision 50% -> SolidCollision 50% (another shape) x1\n  0: 1",
+        Assert.StartsWith("collision 1 cells differ, bounds 1,0,1,1\n SolidCollision 50% -> SolidCollision 50% (another shape) x1\n  0: 1\n",
             Diff(Map(("L", [3, 4, 0, 0, 0, 0])), "--collision", "--box", "0,0,1,1", "--to", "1,0"));
 
     [Theory]

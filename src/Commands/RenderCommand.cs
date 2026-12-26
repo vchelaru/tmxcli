@@ -4,7 +4,7 @@ static class RenderCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("render", argv, 2, "box layer glue scale layers view", "hidden ids collision");
+        var args = new Arguments("render", argv, 2, "box layer glue scale layers view engine", "hidden ids collision");
         var map = new TmxMap(args.Positional[0]);
         var path = args.Positional[1];
         if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png path: {path}");
@@ -13,17 +13,18 @@ static class RenderCommand
         var hidden = args.Has("hidden");
         if (args.Has("layer") && hidden) throw new CliError("--layer already draws hidden layers; drop --hidden");
         if (args.Has("layer") && (args.Has("layers") || args.Has("view"))) throw new CliError("--layer draws only the layers it names; it can't be combined with --layers or --view");
+        if (args.Has("engine") && !args.Has("collision")) throw new CliError("--engine says how collision is made, so it needs --collision");
         var chosen = args.GetAll("layer")?.Select(map.FindLayer).ToArray();
 
         if (args.Has("ids"))
         {
-            if (new[] { "hidden", "glue", "scale", "layers", "view", "collision" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
+            if (new[] { "hidden", "glue", "scale", "layers", "view", "collision", "engine" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
             return IdPanels.Draw(map, box, chosen ?? map.Layers, path);
         }
         var items = args.Get("glue") is { } screen ? GlueItem.Read(screen) : null;
 
         var canvas = new Canvas(map, box);
-        var overlay = args.Has("collision") ? new CollisionOverlay(map, box, scale) : null;
+        var overlay = args.Has("collision") ? new CollisionOverlay(map, box, scale, CollisionRule.For(map.File, args.Get("engine"))) : null;
         // As in the game, every layer's collision counts, whether its art shows or not.
         var start = new LayerView(chosen ?? [.. map.Layers.Where(l => l.Visible || hidden)], [.. (chosen ?? map.Layers).Select(l => new CollisionLayer(l, false))])
             .Change(map, args.Get("layers") ?? "");
