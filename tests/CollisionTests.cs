@@ -91,6 +91,9 @@ public class CollisionTests
         Assert.EndsWith("\nother tile types, not drawn or compared: Door (2 cells), Solid (2 cells); --type <name> adds one the game collides with\nno collision", output);
         Assert.Equal(".#..#.", Cells(Render(map, "--type", "Door")));
         Assert.EndsWith("compared: Solid (2 cells); --type <name> adds one the game collides with\ncollision: Door #ff0000", output);
+        // An added type doesn't take another's color.
+        Render(Map(("L", [3, 4, 0, 0, 0, 0])), "--type", "SolidCollision");
+        Assert.Contains("PitCollision #ff0000", output);
         Render(map, "--type", "Door", "--type", "Solid");
         Assert.DoesNotContain("other tile types", output);
 

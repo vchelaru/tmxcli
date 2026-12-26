@@ -38,8 +38,8 @@ class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra)
         return types;
     }
 
-    /// <summary>Every collision type of the map's tilesets, in tile order.</summary>
-    public string[] Types => [.. map.Tilesets.SelectMany(t => t.Details.Types.OrderBy(p => p.Key).Select(p => p.Value)).Where(t => IsCollision(t) || shapedTypes.Contains(t)).Distinct()];
+    /// <summary>Every collision type of the map's tilesets, in tile order. Those that --type adds come last, so they don't change the others' colors.</summary>
+    public string[] Types => [.. map.Tilesets.SelectMany(t => t.Details.Types.OrderBy(p => p.Key).Select(p => p.Value)).Where(t => IsCollision(t) || shapedTypes.Contains(t)).Distinct().OrderBy(extra.Contains)];
 
     /// <summary>A warning about the map's objects that FlatRedBall 2 also makes collision from, or nothing.</summary>
     public string[] ObjectWarning()

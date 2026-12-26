@@ -20,8 +20,8 @@ static class Help
         --like x,y,w,h    The box of an example block. It must fit the block's outer edges exactly. Repeat it to give tiles that the first
                           block doesn't have; the first that has a tile wins.
         --from <map.tmx>  The map the example blocks are in, if it isn't <in.tmx>. Both maps must use the same tileset files.
-        --layer <name>    A layer the example is made of. Repeat for more. Without it the art is the topmost visible layer that fills the
-                          box and ends at its edges, and the collision comes from the hidden layers, such as GameplayLayer, that do too. The
+        --layer <name>    A layer the example is made of. Repeat for more. Without it the art is the visible layer that fills the box
+                          and ends at most of its sides, and the collision comes from the hidden layers, such as GameplayLayer, that do too. The
                           output names the layers used and those left out.
         """;
 
