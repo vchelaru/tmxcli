@@ -184,13 +184,12 @@ static class Help
                               outer edges exactly, without the part of the ground it stands on.
             --to x,y[,w,h]    The new place, and for a block of terrain its new size if that changes. A block is painted there as
                               "tmxcli block" does; things in the box, such as a ladder, go along if the size stays.
-            --layer <name>    Move only what is on this layer. Repeat for more.
             --under <old.tmx> The map as it was before the block was painted, for example from "git show", in any folder. What it has there is put back.
                               Without it the block's own layer is left empty there, and collision under the block is put back where
                               the same art beside it in the row, or in the rest of the map, shows what it is. The output lists what was put back and what is unknown.
             --open, --no-join As in "tmxcli block".
             {{Like}}
-            For move, --like only adds tiles that the block itself lacks.
+            For move, --like only adds tiles that the block itself lacks, and --layer also moves only the parts of a thing on those layers.
             A block on a layer of its own can be moved without loss; one painted into the ground's layer leaves a hole.
             {{Coords}}
             {{Output}}
