@@ -161,7 +161,8 @@ static class Help
                               flat 2, down 1, flat 5'. "up 2 over 8" is a slope 2 cells high and 8 wide, "down 1" a wall, "gap 3" a pit. --at is the
                               ground's first top cell. The ground is filled down to the bottom of the map. Ground of the same terrain that is
                               higher than the surface or in a gap is cleared, with its collision. What hangs above it, such as a platform or
-                              a ceiling, stays, and so do other layers.
+                              a ceiling, stays, and so do other layers. A wall of the same terrain that stands on the surface goes too, so
+                              leave its columns out of the steps.
             --down-to <row>   Fill and clear a --profile only down to this row.
             --box, --erase x,y,w,h
                               Paint or erase a whole box. Repeat for more.

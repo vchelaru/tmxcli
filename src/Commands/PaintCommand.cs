@@ -25,15 +25,19 @@ static class PaintCommand
         var source = args.Get("from") is { } from ? CopyCommand.ReadSource(map, from) : map;
         var tiles = how == "terrain" ? TerrainTiles.Stored(map, args.Get("terrain")!, source, args.Get("to-layer"))
             : TerrainTiles.Learned(map, source, [.. args.GetAll("like")!.Select(b => CellBox.Parse(source, b, "like"))], [], args.Get("layer"), args.Get("to-layer"));
-        if (args.Get("profile") is { } profile)
+        if (args.Get("profile") is not { } profile) return TerrainPainter.Paint(map, tiles, _ => drawing, editor);
+        var (left, top) = CellBox.ParsePair(args.Get("at")!);
+        var last = args.Get("down-to") is not { } row ? map.Height - 1 : int.TryParse(row, out var n) && n >= 0 && n < map.Height ? n : throw new CliError($"--down-to takes a row from 0 to {map.Height - 1}: {row}");
+        return TerrainPainter.Paint(map, tiles, WithProfile, editor);
+
+        TerrainDrawing WithProfile(TerrainTiles terrain)
         {
-            var (x, y) = CellBox.ParsePair(args.Get("at")!);
-            var last = args.Get("down-to") is not { } row ? map.Height - 1 : int.TryParse(row, out var n) && n >= 0 && n < map.Height ? n : throw new CliError($"--down-to takes a row from 0 to {map.Height - 1}: {row}");
-            var art = map.FindLayer(tiles.Layer).Gids;
-            var (cleared, left) = Profile.Draw(drawing, map, profile, x, y, last, i => tiles.Has(art[i]));
-            if (cleared.Length > 0) tiles.Notes.Add($"cleared {cleared.Length} cells of the ground that was here above the surface or in a gap:\n{BlockPainter.Rows(map, [.. cleared])}");
-            if (left.Length > 0) tiles.Notes.Add($"left {left.Length} cells of it that hang above the surface; --erase takes them away:\n{BlockPainter.Rows(map, [.. left])}");
+            var whole = new TerrainDrawing(map, new(drawing.Cells)) { Open = drawing.Open };
+            var art = map.FindLayer(terrain.Layer).Gids;
+            var (cleared, hanging) = Profile.Draw(whole, map, profile, left, top, last, i => terrain.Has(art[i]));
+            if (cleared.Length > 0) whole.Notes.Add($"cleared {cleared.Length} cells of the ground that was here above the surface or in a gap:\n{BlockPainter.Rows(map, [.. cleared])}");
+            if (hanging.Length > 0) whole.Notes.Add($"left {hanging.Length} cells of it that hang above the surface; --erase takes them away:\n{BlockPainter.Rows(map, [.. hanging])}");
+            return whole;
         }
-        return TerrainPainter.Paint(map, tiles, drawing, editor);
     }
 }

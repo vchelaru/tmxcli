@@ -20,18 +20,20 @@ class TerrainPainter
 
     uint[] Art => cells[tiles.Layer];
 
-    TerrainPainter(TmxMap map, TerrainTiles tiles, TerrainDrawing drawing)
+    TerrainPainter(TmxMap map, TerrainTiles tiles, Func<TerrainTiles, TerrainDrawing> draw)
     {
-        (this.map, this.tiles, this.drawing, drawn) = (map, tiles, drawing, drawing.Cells);
+        (this.map, this.tiles, drawing) = (map, tiles, draw(tiles));
+        drawn = drawing.Cells;
         cells = tiles.Others.Prepend(tiles.Layer).ToDictionary(n => n, n => map.FindLayer(n).Gids.ToArray());
         old = [.. Art];
         before = new(map.Width, map.Height, [.. old.Select(tiles.Has)], [.. old.Select(tiles.SlopeOf)], tiles);
         after = before.Copy();
     }
 
-    public static string Paint(TmxMap map, TerrainTiles tiles, TerrainDrawing drawing, MapEditor editor)
+    /// <param name="draw">Gives the shape. It can depend on which of the map's tiles are this terrain, which grows with tiles from other places.</param>
+    public static string Paint(TmxMap map, TerrainTiles tiles, Func<TerrainTiles, TerrainDrawing> draw, MapEditor editor)
     {
-        var painter = new TerrainPainter(map, tiles, drawing);
+        var painter = new TerrainPainter(map, tiles, draw);
         try { painter.Paint(); }
         catch (CliError e) when (e is SlopeRefusal or LooseRefusal) { throw new CliError(e.Message + painter.Nearest()); }
         if (painter.Lacking > 0)
@@ -48,14 +50,14 @@ class TerrainPainter
             if (painter.missing.Count > 0) throw painter.Missing(used, tiles);
             if (used.Count > 0) painter.notes.Insert(0, $"the example lacks some of the tiles, which came from {string.Join(" and ", used.Select(Name))}");
         }
-        return string.Join("\n", [editor.SetCells(painter.cells), .. painter.tiles.Describe(), .. painter.notes]);
+        return string.Join("\n", [editor.SetCells(painter.cells), .. painter.tiles.Describe(), .. painter.drawing.Notes, .. painter.notes]);
 
         // Null when the place turns out to have other terrain.
         TerrainPainter? TryWith((CellBox Box, string Layer)[] places)
         {
             try
             {
-                var more = new TerrainPainter(map, tiles.With!(places), drawing);
+                var more = new TerrainPainter(map, tiles.With!(places), draw);
                 more.Paint();
                 return more;
             }
@@ -66,7 +68,7 @@ class TerrainPainter
     /// <summary>A drawing that has tiles, for the message that refuses this one.</summary>
     string Nearest() => new NearestDrawing(map, drawing, tried =>
     {
-        var painter = new TerrainPainter(map, tiles, tried);
+        var painter = new TerrainPainter(map, tiles, _ => tried);
         painter.Paint();
         return [.. painter.missing.Values.SelectMany(m => m)];
     }).Find() is { } found ? $"\nThe nearest shape that it has tiles for, instead of --draw, --profile, --box and --erase:\n{found.Show()}" : "";
@@ -117,6 +119,12 @@ class TerrainPainter
             Art[i] = after.Slopes[i];
         }
         Erase();
+
+        // What the erased cells got is the ground around the terrain.
+        var erased = drawn.Where(d => d.Value == '-').Select(d => d.Key).ToHashSet();
+        var gone = erased.Select(i => Art[i]).ToHashSet();
+        var unknown = drawing.Unknown.Distinct().Order().Where(i => !drawn.ContainsKey(i) && Art[i] != 0 && !gone.Contains(Art[i]) && Enumerable.Range(0, 8).Any(d => after.Next(i, d) is { } next && erased.Contains(next))).ToArray();
+        if (unknown.Length > 0) notes.Add($"left these other tiles beside the cleared cells: {string.Join(", ", unknown.Select(i => map.TileName(Art[i])).Distinct())}. If they are the same terrain, {tiles.Include}:\n{Rows(unknown)}");
 
         var covered = drawn.Keys.Where(i => after.Ground[i] && old[i] != 0 && !before.Ground[i]).ToArray();
         if (covered.Length > 0) notes.Add($"replaced {covered.Length} cells of other tiles: {string.Join(", ", covered.GroupBy(i => old[i]).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{map.TileName(g.Key)} x{g.Count()}"))}");

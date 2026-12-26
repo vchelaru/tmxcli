@@ -6,6 +6,10 @@ class TerrainDrawing(TmxMap map, Dictionary<int, char>? cells = null)
     public Dictionary<int, char> Cells { get; } = cells ?? [];
     /// <summary>The sides where the terrain goes on past the shape, so that it has no edge there.</summary>
     public Sides Open { get; init; }
+    /// <summary>What to say about it when it is painted.</summary>
+    public List<string> Notes { get; } = [];
+    /// <summary>Cells that should have no terrain, but have something that this terrain doesn't know as its own.</summary>
+    public List<int> Unknown { get; } = [];
 
     public void Fill(CellBox box, char what)
     {

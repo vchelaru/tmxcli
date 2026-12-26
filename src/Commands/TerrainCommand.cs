@@ -48,6 +48,8 @@ static class TerrainCommand
         }
         if (find)
         {
+            if (editor.Slopes.Except(Shapes(editor.File, editor.Set(true)).Keys).ToArray() is { Length: > 0 } shapeless)
+                throw new CliError($"--find-under needs slopes with one plain collision shape, which these don't have: {string.Join(",", shapeless)}. Give them one with \"tmxcli tile --polygon\", or take them out with --remove");
             // A tile with an edge has its place already. One that was taken for the plain inside can be one with a bit of a slope.
             uint[] free = [.. Enumerable.Range(0, (int)file.Count).Select(i => (uint)i).Where(id => !byHand.Contains(id) && editor.RoleOf(id) is null or "fill")];
             FindUnder(free, editor.Slopes is { Length: > 0 } slopes ? slopes : throw new CliError($"{Text.Quote(name)} has no slopes yet; add them with --role <ids>=slope, or name them with --box"), needsArt: true);

@@ -472,6 +472,31 @@ public class PaintTests : LetterMaps
         Assert.Contains("left 8 cells of it that hang above the surface", output);
     }
 
+    [Fact]
+    public void AProfileKnowsOldGroundByTilesThatTheExampleLacks()
+    {
+        // The old ground has steps with an inner corner s, which the hill of the example has not.
+        var map = Map(("Art", "................../.abc............../.def............../.ghi............../................../................../................../..........abbbbbbb/.....abbbbseeeeeee/bbbbbseeeeeeeeeeee/eeeeeeeeeeeeeeeeee"));
+        var rows = Rows(Edit("paint", map, "--like 0,0,5,5 --at 0,9 --profile \"flat 4, up 1, flat 4, gap 3, flat 7\""), "Art").Split('/');
+        Assert.All(rows[6..], r => Assert.Equal("...", r[8..11]));
+        Assert.Contains("the example lacks some of the tiles, which came from", output);
+        Assert.Contains("of the ground that was here above the surface or in a gap:\n    7: 10-17\n    8: 8-10\n    9: 8-10\n    10: 8-10\n", output);
+        // The same without the wall.
+        rows = Rows(Edit("paint", map, "--like 0,0,5,5 --at 0,9 --profile \"flat 8, gap 3, flat 7\""), "Art").Split('/');
+        Assert.Equal("bbbbbbbc...abbbbbb/eeeeeeef...deeeeee", string.Join("/", rows[9..]));
+    }
+
+    [Fact]
+    public void AProfileNamesTilesInAGapThatTheTerrainDoesNotKnow()
+    {
+        var map = MapWith(Set, ("Art", "........./....p..../bbbbbbbbb/eeeekeeee/eeeeeeeee"));
+        Assert.Equal("........./....p..../bbc...abb/eef.k.dee/eef...dee", Paint(map, "--terrain Dirt --at 0,2 --profile \"flat 3, gap 3, flat 3\""));
+        Assert.Contains($"left these other tiles beside the cleared cells: {Set}:{Id('p')}, {Set}:{Id('k')}. If they are the same terrain, give them roles too:\n    1: 4\n    3: 4", output);
+        // The ground around a lake or on a filled layer isn't named.
+        Paint(MapWith(Set, ("Art", "kkkkkkkkk/kkkkkkkkk/bbbbbbbbb/eeeeeeeee/eeeeeeeee")), "--terrain Dirt --at 0,2 --profile \"flat 3, gap 3, flat 3\"");
+        Assert.DoesNotContain("left these other tiles", output);
+    }
+
     [Theory]
     // A slope that is three wide.
     [InlineData("--at 1,2 --draw ///#", "--at 2,2 --draw '\n//#'")]

@@ -330,6 +330,16 @@ public class TerrainSetTests
     }
 
     [Fact]
+    public void ASlopeWithoutAPlainShapeIsNamed()
+    {
+        var file = Hills();
+        Run("terrain", file, "--name", "Moss", "--box", "0,0,7,1", "--fill", "4");
+        Run("tile", file, "--id", "0", "--shape", "none");
+        Assert.Contains("one plain collision shape, which these don't have: 0.", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss", "--find-under")).Message);
+        Assert.Contains("3 kept under 2", Run("terrain", file, "--name", "Moss", "--find-under", "--remove", "0").Output);
+    }
+
+    [Fact]
     public void CountsTheTilesUnderSlopesThatAreNotSure()
     {
         // 1 goes on below the slope only in its top row.
