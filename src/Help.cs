@@ -146,30 +146,40 @@ static class Help
             "tmxcli replace Level1.tmx Level1.tmx --tile Tile_Sheet:38=Tile_Sheet:102 --tile Tile_Sheet:39=Tile_Sheet:103 --layer Ground"),
         new("paint",
             "Paint or erase terrain of any shape, such as a pond, a path or a hill with slopes",
-            "tmxcli paint <in.tmx> <out.tmx> (--terrain <name> | --like x,y,w,h...) [--draw <rows> --at x,y] [--box x,y,w,h]... [--erase x,y,w,h]... [--to-layer <name>] [--from <map.tmx>] [--layer <name>]",
+            "tmxcli paint <in.tmx> <out.tmx> (--terrain <name> | --like x,y,w,h...) [--draw <rows> --at x,y | --profile <steps> --at x,y [--down-to <row>]] [--box x,y,w,h]... [--erase x,y,w,h]... [--open <sides>] [--to-layer <name>] [--from <map.tmx>] [--layer <name>]",
             $$"""
             Picks the edge, corner, inner corner, inside and slope tiles itself, repairs the same terrain beside the shape so that it joins, and
             sets the collision that goes with it on its own layer. A second run of the same command changes nothing.
-            The shape, in which --draw goes over --erase and --erase over --box:
+            The shape, in which --draw and --profile go over --erase and --erase over --box:
             --draw <rows>     A picture of the shape, a character per cell, with rows on lines of their own or separated by |:
                                 #  terrain        /  slope up to the right      .  leave as it is
                                 -  erase          \  slope down to the right
                               Put it in single quotes. Side by side, // is one gentle slope of two cells, if the terrain has tiles for that. Go on
                               in the next row up for a longer slope. A slope needs terrain below it and at its high end.
             --at x,y          The cell of the drawing's top left character.
+            --profile <steps> Instead of a drawing, the surface of wide ground from left to right: 'flat 4, up 2 over 8, flat 4, down 2 over 2, gap 3,
+                              flat 2, down 1, flat 5'. "up 2 over 8" is a slope 2 cells high and 8 wide, "down 1" a wall, "gap 3" a pit. --at is the
+                              ground's first top cell. The ground is filled down to the bottom of the map. Ground of the same terrain that is
+                              higher than the surface or in a gap is cleared, with its collision. What hangs above it, such as a platform or
+                              a ceiling, stays, and so do other layers. A wall of the same terrain that stands on the surface goes too, so
+                              leave its columns out of the steps.
+            --down-to <row>   Fill and clear a --profile only down to this row.
             --box, --erase x,y,w,h
                               Paint or erase a whole box. Repeat for more.
+            --open <sides>    No edge at these sides of the shape, separated by commas: left, right, top, bottom. For a hill that stands on ground
+                              on another layer, --open bottom. It counts for each cell of the shape, so overhangs inside it have no edge either.
             The tiles, one of:
             --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain"; "tmxcli tileset" lists them.
             --like x,y,w,h    Learn them from terrain in a map: a box around a whole hill, pond or patch, with a cell of what is around it.
                               Roles that it lacks come from other places in that map with the same terrain, which the output names. Repeat
                               it to choose them yourself. Of several kinds of terrain in the box, such as a hill on a floor, the biggest is
                               used and the output names the rest. Slopes are the cells with sloped collision.
-            --to-layer <name> The layer to paint on. Without it, the one that has most of the terrain, or the example's.
+            --to-layer <name> The layer to paint on. Without it, the one that has most of the terrain, the map's only one, or the example's.
             --from <map.tmx>  The map with the example, or with --terrain a map that shows its layer and collision when this one has none of it yet.
             --layer <name>    The layer the example's art is on, if the wrong one was found.
             Terrain goes on past the border of the map. Erased cells become empty, or the most common tile around the terrain on a filled layer.
-            If a cell needs a tile that isn't there, nothing is painted and the message names the role and the cells.
+            If a cell needs a tile that isn't there, nothing is painted. The message names the role and the
+            cells, and shows the nearest shape that has all its tiles, if there is one that is much like it.
 
             Example: a hill with a slope on each side, on ground whose top row is 17:
               tmxcli paint Level1.tmx Level1.tmx --terrain Grass --at 20,15 --draw '../##\..|./####\.'
@@ -381,7 +391,7 @@ static class Help
             "tmxcli map-tileset Level1.tmx Level1.tmx --add Cave.tsx"),
         new("new-map",
             "Make an empty map with the layers and tilesets of another map, or from scratch",
-            "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--keep-layer <name>]... [--keep-border] [--tileset <set.tsx>]...",
+            "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--keep-layer <name>]... [--keep-border | --keep-side <sides>] [--tileset <set.tsx>]...",
             """
             Takes the other map's settings, properties, tilesets, layers and object groups, without any tiles or objects. <out.tmx> must be new.
             --size w,h             In cells. The other map's size by default.
@@ -389,6 +399,8 @@ static class Help
             --keep-border          Take over the walls, floor and ceiling along the edges, on all layers: from each edge through the first
                                    rows or columns that are solid nearly all along.
                                    What is kept is made longer or shorter in the middle to fit --size, as "tmxcli insert" does.
+            --keep-side <sides>    Like --keep-border for some of left, right, top and bottom, separated by commas. Leave bottom out to paint a floor
+                                   of another shape.
             --tileset <set.tsx>    Also use this tileset. Repeat for more. Its tiles must be the size of the map's cells.
             For a game that has no map yet, give --size, --tileset and one or more --layer <name>, back to front, instead of --like.
             """,
@@ -423,11 +435,12 @@ static class Help
             "tmxcli refresh-tileset Cave.tsx Cave.tsx --map Level1.tmx --map Level2.tmx"),
         new("tileset",
             "List or draw a .tsx tileset's tiles with their type, collision shape, terrain role, animation and properties",
-            "tmxcli tileset <set.tsx> [--picture <out.png>] [--box x,y,w,h]... [--id <id>]... [--type <type>]",
+            "tmxcli tileset <set.tsx> [--box x,y,w,h]... [--id <id>]... [--type <type>], or tmxcli tileset <set.tsx> --picture <out.png> [--box x,y,w,h]",
             """
             Lists the tiles that have any of these. "animated" marks the tile that holds an animation; "aecli describe <set.tsx>" shows and
             "aecli edit" changes its frames. "Grass=top-left" is the tile's role in the terrain Grass, as "tmxcli terrain --help" explains them;
             a list of eight numbers is a terrain made in Tiled that isn't in those terms.
+            A slope whose shape misses the next one by a few pixels is named at the end.
             --picture <out.png>   Draw the tileset enlarged instead: every tile with its id, its collision shape in the color of its type, a
                                   yellow line on each side where its terrain ends and a yellow square in an inner corner.
             --box x,y,w,h         Only these tiles, in columns and rows of the image.
@@ -455,12 +468,14 @@ static class Help
             "tmxcli tile Cave.tsx Cave.tsx --box 4,2,4,1 --type SolidCollision --polygon \"0,16 64,0 64,16\""),
         new("terrain",
             "Say which tiles are the edges, corners, inside and slopes of a terrain, for \"tmxcli paint\", or have it suggested",
-            "tmxcli terrain <in.tsx> <out.tsx> --name <terrain> [(--box x,y,w,h | --id <id>)... [--from <map.tmx> [--layer <name>]...] [--fill <id>]] [--role <ids>=<role>]... [--remove <id>]...",
+            "tmxcli terrain <in.tsx> <out.tsx> --name <terrain> [(--box x,y,w,h | --id <id>)... [--from <map.tmx> [--layer <name>]...] [--fill <id>]] [--role <ids>=<role>]... [--remove <id>]... [--find-under]",
             """
+            With only <in.tsx>, lists the terrains that are in it, what each still lacks, and which slopes or tiles below them don't fit.
             The roles are stored as Tiled's own terrain sets, which Tiled's terrain brush uses too.
             --name <terrain>        Such as Grass. A terrain that isn't there is added.
             --box, --id             The terrain's tiles, in columns and rows of the image or by id. Each one without a role gets one suggested; those
-                                    that have one keep it. A tile whose collision shape is sloped becomes a slope, so set the shapes first.
+                                    that have one keep it. A tile whose collision shape is sloped becomes a slope, so set the shapes first. Of the
+                                    others, those whose edge pixels go on from a slope's art are put under it.
             --from <map.tmx>        Suggest from how a map uses the tiles, which is surer than the art. Tiles it doesn't use go by the art. Give all
                                     the tiles that the terrain is made of, since a cell with any other tile counts as outside it.
             --layer <name>          Look only at this layer of that map. Repeat for more.
@@ -471,6 +486,8 @@ static class Help
               inner-top-left          the terrain is on all four sides, but not in the cell up and to the left. Join with +: top+inner-bottom-left
               slope                   its collision shape tells the height at each side
               under:<id>[,<id>...]    goes below those slopes, whose art reaches into it. Slopes that share one such tile share all of them
+            --find-under            Look through the whole image for the tiles that go below the slopes, by comparing the edge pixels. A tile that is
+                                    there already stays unless another one fits better, or the slope needs none.
             --remove <id>           Take a tile out of the terrain. Repeat for more.
             Each suggestion says what it comes from, and CHECK when that isn't clear. Look at "tmxcli tileset --picture" afterwards.
             Slopes are in a set of their own, "<terrain> slopes", so that Tiled's brush doesn't mix them with corners.
@@ -511,7 +528,8 @@ static class Help
               terrain without collision   A terrain tile is seen, but nothing collides. The inside of a platform with only one-way
                                           collision on top is left out.
               collision without terrain   Something collides, but there is only scenery or nothing to see.
-              <type> inside terrain       A type that the map otherwise has only at the top of terrain, such as one-way collision, is below it.
+              <type> inside terrain       A type that the map otherwise has only at the top of terrain, such as one-way collision, is below cells
+                                          of a platform that have none.
             --against <old.tmx>  List only what is new since that version of the map, such as the file from before an edit. Columns and rows
                                  that were inserted or cut off since are matched first. New cells that continue what was listed before
                                  beside them are left out.

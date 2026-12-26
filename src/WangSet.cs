@@ -64,6 +64,8 @@ class TerrainEditor(TsxFile original, string terrain)
 
     public WangSet? Set(bool slopes) => WangSet.AllOf(File).FirstOrDefault(s => s.Name == (slopes ? WangSet.SlopesOf(terrain) : terrain));
 
+    public uint[] Slopes => [.. Set(true)?.Tiles.Where(t => t.Value[WangSet.Top] <= 1).Select(t => t.Key) ?? []];
+
     /// <summary>The tiles that go below slopes, with those slopes.</summary>
     public Dictionary<uint, uint[]> Under => Set(true)?.Tiles.Where(t => t.Value[WangSet.Top] > 1).ToDictionary(t => t.Key, t => SlopesOver(t.Value[WangSet.Top])) ?? [];
 
@@ -112,6 +114,15 @@ class TerrainEditor(TsxFile original, string terrain)
         Place(id, slopes: true, [color, above[3], 1, 1, 1, 1, 1, above[5]]);
 
         uint[] OthersUnder(int color) => [.. Set(true)!.Tiles.Where(t => t.Value[WangSet.Top] == color && t.Key != id).Select(t => t.Key)];
+    }
+
+    /// <summary>Leaves a slope without tiles of its own below it.</summary>
+    public void Detach(uint slope)
+    {
+        var wangId = (int[])Set(true)!.Tiles[slope].Clone();
+        if (wangId[WangSet.Bottom] <= 1) return;
+        wangId[WangSet.Bottom] = new SlopeTile(TileShape.Of(File.Tiles[slope])!, File.TileWidth, File.TileHeight).Solid[WangSet.Bottom] ? 1 : 0;
+        Place(slope, slopes: true, wangId);
     }
 
     uint[] SlopesOver(int color) => [.. Set(true)!.Tiles.Where(t => t.Value[WangSet.Bottom] == color && color > 1).Select(t => t.Key)];

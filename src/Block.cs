@@ -35,6 +35,8 @@ class BlockExample
     public string ArtLayer { get; }
     /// <summary>Layers with something in the box that isn't part of the block.</summary>
     public string[] Unused { get; }
+    /// <summary>What was taken for a part of other terrain, for the output.</summary>
+    public List<string> Stray { get; } = [];
     /// <summary>Whether it has collision of its own and isn't drawn on ground that goes on around it, as a hill or platform.</summary>
     public bool IsSolidGround { get; }
     public BlockAxis Columns { get; }
@@ -44,7 +46,8 @@ class BlockExample
     /// <param name="target">The map to paint on, whose tile numbers are used.</param>
     /// <param name="only">The layers it is made of, or null to find out.</param>
     /// <param name="artLayer">The layer to paint the art on instead of the one it is on.</param>
-    public BlockExample(TmxMap source, CellBox box, TmxMap target, string[]? only, string? artLayer)
+    /// <param name="isWhole">Whether it stays as it is, with all that is in the box.</param>
+    public BlockExample(TmxMap source, CellBox box, TmxMap target, string[]? only, string? artLayer, bool isWhole = false)
     {
         this.box = box;
         var filled = source.Layers.Where(l => CellsOf(l).All(g => g != 0)).ToArray();
@@ -68,10 +71,43 @@ class BlockExample
         ArtLayer = art.Name;
         IsSolidGround = others.Length > 0 && BlockPainter.CellsBeside(source, box).Any(c => art.Gids[c.Y * source.Width + c.X] == 0);
         Layers = [.. others.Prepend(art).Select(l => (l == art ? artLayer ?? l.Name : l.Name, CellsOf(l).Select(g => target.Convert(source, g)).ToArray()))];
+        if (!isWhole)
+            foreach (var (l, (layer, cells)) in Layers.Index().Skip(1).Where(l => IsCollision(others[l.Index - 1])))
+            {
+                var stray = StrayOf(others[l - 1], cells);
+                if (stray.Length > 0) Stray.Add($"left out of {box}, since it goes on from beside it and most of the block has none there: collision on {Text.Quote(layer)}\n{string.Join("\n", CellList.Lines(source.Width, [.. stray.Select(i => (box.Top + i / box.Width) * source.Width + box.Left + i % box.Width)]))}");
+                foreach (var i in stray) cells[i] = 0;
+            }
         if (Layers.GroupBy(l => l.Layer).Any(g => g.Count() > 1)) throw new CliError($"--to-layer {artLayer} already gets another part of the block");
         Unused = [.. source.Layers.Where(l => l != art && !others.Contains(l) && CellsOf(l).Any(g => g != 0)).Select(l => l.Name)];
         Columns = new(box.Width, (a, b) => Enumerable.Range(0, box.Height).All(row => Layers.All(l => l.Cells[row * box.Width + a] == l.Cells[row * box.Width + b])));
         Rows = new(box.Height, (a, b) => Enumerable.Range(0, box.Width).All(column => Layers.All(l => l.Cells[a * box.Width + column] == l.Cells[b * box.Width + column])));
+
+        // Collision of other terrain that reaches into the box, such as a ledge beside the block: in a side or the inside where most cells have
+        // none, connected with collision outside the box and not with the block's top.
+        int[] StrayOf(Layer layer, uint[] cells)
+        {
+            var few = Enumerable.Range(box.Width, cells.Length - box.Width).GroupBy(i => i % box.Width == 0 ? 0 : i % box.Width == box.Width - 1 ? 1 : i / box.Width == box.Height - 1 ? 2 : 3)
+                .Where(part => part.Count(i => cells[i] != 0) * 2 < part.Count()).SelectMany(part => part.Where(i => cells[i] != 0)).ToHashSet();
+            var (stray, seen) = (new List<int>(), new HashSet<int>());
+            foreach (var first in few)
+            {
+                var (piece, open, isOutside) = (new List<int>(), new Queue<int>([first]), false);
+                while (open.TryDequeue(out var i))
+                {
+                    if (!seen.Add(i)) continue;
+                    piece.Add(i);
+                    foreach (var (_, dx, dy) in BlockPainter.Around)
+                    {
+                        var (x, y) = (i % box.Width + dx, i / box.Width + dy);
+                        if (x >= 0 && y >= 0 && x < box.Width && y < box.Height) { if (cells[y * box.Width + x] != 0) open.Enqueue(y * box.Width + x); }
+                        else if (box.Left + x is >= 0 and var column && column < source.Width && box.Top + y is >= 0 and var row && row < source.Height) isOutside |= layer.Gids[row * source.Width + column] != 0;
+                    }
+                }
+                if (isOutside && piece.All(few.Contains)) stray.AddRange(piece);
+            }
+            return [.. stray.Order()];
+        }
 
         IEnumerable<uint> CellsOf(Layer layer) => from y in Enumerable.Range(box.Top, box.Height) from x in Enumerable.Range(box.Left, box.Width) select layer.Gids[y * source.Width + x];
 
@@ -128,6 +164,7 @@ class BlockPainter
         artLayer = examples[0].Layers[0].Layer;
         if (!isCut && examples.FirstOrDefault(e => e.Layers[0].Layer != artLayer) is { } other)
             throw new CliError($"the example blocks are on different layers, {Text.Quote(artLayer)} and {Text.Quote(other.Layers[0].Layer)}; pass --to-layer <name>, the layer to paint on");
+        notes.AddRange(examples.SelectMany(e => e.Stray));
         cells = examples.SelectMany(e => e.Layers).Select(l => l.Layer).Distinct().ToDictionary(n => n, n => map.FindLayer(n).Gids.ToArray());
     }
 

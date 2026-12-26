@@ -117,7 +117,7 @@ public class PaintTests : LetterMaps
     {
         var map = MapWith(Set, ("Art", Floor));
         Assert.Contains("no tileset has a terrain named Sand. Terrains: Dirt. Store one with", Error("paint", map, "--terrain Sand --box 1,1,2,2"));
-        Assert.Contains("pass --to-layer <name>. Layers: Art", Error("paint", MapWith(Set, ("Art", Empty(5, 5))), "--terrain Dirt --box 1,1,2,2"));
+        Assert.Contains("pass --to-layer <name>. Layers: Art, Deco", Error("paint", MapWith(Set, ("Art", Empty(5, 5)), ("Deco", Empty(5, 5))), "--terrain Dirt --box 1,1,2,2"));
         // Two tilesets with a terrain of that name.
         Cli.Run("map-tileset", map, map, "--add", Path.Combine(Path.GetDirectoryName(map)!, Tileset() + ".tsx"));
         Assert.Contains($"pass --terrain \"{Set}:Dirt\" or ", Error("paint", map, "--terrain Dirt --box 1,1,2,2"));
@@ -338,6 +338,11 @@ public class PaintTests : LetterMaps
         Paint(map, "--like 0,0,14,6 --at 16,1 --draw #####|#####|#####|#####");
         Assert.Equal($"{Empty(30, 1)}/.XXXXXXXXXXXX...XXXXX........./.X..........X...X...X........./.X..........X...X...X........./{Empty(30, 2)}", Rows(edited, "Coll"));
 
+        // One side that has the collision of something else doesn't make a wall.
+        const string Beside = "................./...abc.........../...def.........../.absef.........../.ghhhi.........../.................", Other = "................./...JJJ.........../...J............./.JJJ............./................./.................";
+        Paint(Map(("Art", Beside), ("Coll", Other)), "--like 0,0,7,6 --layer Art --at 8,1 --draw ....###|....###|#######|#######");
+        Assert.DoesNotContain("J", Rows(edited, "Coll").Split('/')[3][12..]);
+
         // The corner inside of a step is part of the wall.
         string[] step = ["....abbbc.", "....deeef.", ".abbseeef.", ".deeeeeef.", ".ghhhhhhi."], wall = ["....XXXXX.", "....X...X.", ".XXXX...X.", ".X......X.", ".........."];
         string Twice(string[] rows, bool isTwice) => $"{Empty(20, 1)}/{string.Join("/", rows.Select(r => r + (isTwice ? r : Empty(10, 1))))}/{Empty(20, 1)}";
@@ -397,6 +402,125 @@ public class PaintTests : LetterMaps
         Paint(map, "--like 0,0,5,5 --box 5,5,3,3");
         Assert.DoesNotContain("hole", output);
         Assert.DoesNotContain("in front", output);
+    }
+
+    [Fact]
+    public void TheOnlyLayerNeedsNoName() => Assert.Equal("...../.ac../.gi../.....", Paint(MapWith(Set, ("Art", Empty(5, 4))), "--terrain Dirt --box 1,1,2,2"));
+
+    [Fact]
+    public void AnOpenSideHasNoEdge()
+    {
+        var map = MapWith(Set, ("Art", Empty(7, 6)));
+        Assert.Equal("......./..abc../.asetc./.deeef./......./.......", Paint(map, "--terrain Dirt --at 1,1 --draw .###|#####|##### --open bottom"));
+        // The same again changes nothing.
+        Assert.Equal(Rows(edited, "Art"), Rows(Edit("paint", edited, "--terrain Dirt --at 1,1 --draw .###|#####|##### --open bottom"), "Art"));
+        Assert.Equal("......./.bb..../.hh..../......./......./.......", Paint(map, "--terrain Dirt --box 1,1,2,2 --open left,right"));
+        // A slope can stand on what goes on there.
+        Assert.Equal("......./......./.wbc.../......./......./.......", Paint(map, "--terrain Dirt --at 1,2 --draw /## --open bottom"));
+        Assert.Contains("--open takes left, right, top and bottom", Error("paint", map, "--terrain Dirt --box 1,1,2,2 --open up"));
+    }
+
+    [Theory]
+    [InlineData("flat 2, up 2 over 4, flat 2", "....//##|..//####|########|########")]
+    [InlineData("flat 2, up 2 over 1, flat 2", "../##|../##|#####|#####")]
+    [InlineData("flat 2, gap 2, flat 2, up 1, flat 2", "......##|##..####|##..####")]
+    public void AProfileIsADrawing(string profile, string draw)
+    {
+        var map = MapWith(Set, ("Art", Empty(12, 8)));
+        var top = profile.Contains("up") ? 8 - draw.Count(c => c == '|') - 1 : 4;
+        var level = profile.Contains("up 2") ? top + 2 : profile.Contains("up 1") ? top + 1 : top;
+        var drawn = Paint(map, $"--terrain Dirt --at 1,{top} --draw {draw}");
+        Assert.Equal(drawn, Paint(map, $"--terrain Dirt --at 1,{level} --profile \"{profile}\""));
+    }
+
+    [Fact]
+    public void AProfileCanEndAboveTheMapsBottom()
+    {
+        var map = MapWith(Set, ("Art", Empty(6, 7)));
+        Assert.Equal("....../.abbc./.deef./.ghhi./....../....../......", Paint(map, "--terrain Dirt --at 1,1 --profile \"flat 4\" --down-to 3"));
+        Assert.Contains("--profile has \"hop 3\"; it takes flat <wide>", Error("paint", map, "--terrain Dirt --at 1,1 --profile \"flat 1, hop 3\""));
+        Assert.Contains("has no steady slope in whole cells; 2 or 4 wide has one", Error("paint", map, "--terrain Dirt --at 1,4 --profile \"up 2 over 3\""));
+        Assert.Contains("cells; 1 or 3 wide has one", Error("paint", map, "--terrain Dirt --at 1,4 --profile \"up 3 over 2\""));
+        Assert.Contains("reaches 6,1, outside the 6x7 map; it starts at 1,1", Error("paint", map, "--terrain Dirt --at 1,1 --profile \"flat 9\""));
+        Assert.Contains("the ground is at row 5, below row 4", Error("paint", map, "--terrain Dirt --at 1,1 --profile \"down 4, flat 1\" --down-to 4"));
+    }
+
+    [Theory]
+    [InlineData("flat 3, gap 3, flat 3", 2, "###...###|###...###|###...###|###...###")]
+    [InlineData("flat 3, down 2, flat 6", 2, "###......|###......|#########|#########")]
+    [InlineData("flat 3, down 2 over 2, flat 4", 2, "###......|###\\\\.....|####\\\\....|#########")]
+    public void AProfileClearsTheGroundAboveIt(string profile, int top, string draw)
+    {
+        if (profile.Contains("over")) draw = "###......|###......|#########|#########".Replace("###......|###......", "###\\.....|####\\....");
+        const string art = "........./..xy...../abbbbbbbc/deeeeeeef/deeeeeeef/ghhhhhhhi";
+        var ground = MapWith(Set, ("Art", art.Replace("..xy.....", ".........")), ("Coll", "........./........./XXXXXXXXX/XXXXXXXXX/XXXXXXXXX/XXXXXXXXX"), ("Deco", "........./....k..../....k..../........./........./........."));
+        var painted = Edit("paint", ground, $"--terrain Dirt --to-layer Art --at 0,{top} --profile \"{profile}\"");
+        var (tiles, collision) = (Rows(painted, "Art"), Rows(painted, "Coll"));
+        var want = "........./........./" + draw.Replace('|', '/');
+        string Shape(string rows) => string.Concat(rows.Select(c => c is '/' or '.' ? c : '#'));
+        Assert.Equal(want.Replace('\\', '#'), Shape(tiles));
+        Assert.Equal(want.Replace('\\', '#'), Shape(collision));
+        Assert.Equal("........./....k..../....k..../........./........./.........", Rows(painted, "Deco"));
+        Assert.Contains("of the ground that was here above the surface or in a gap", output);
+    }
+
+    [Fact]
+    public void AProfileLeavesWhatHangsAboveItAndIsBelowItsLastRow()
+    {
+        var map = MapWith(Set, ("Art", "....../.abbc./.ghhi./....../abbbbc/deeeef/deeeef/ghhhhi"));
+        Assert.Equal("....../.abbc./.ghhi./....../bc..ab/ef..de/dtbbsf/ghhhhi", Paint(map, "--terrain Dirt --at 0,4 --profile \"flat 2, gap 2, flat 2\" --down-to 5"));
+        Assert.Contains("left 8 cells of it that hang above the surface", output);
+    }
+
+    [Fact]
+    public void AProfileKnowsOldGroundByTilesThatTheExampleLacks()
+    {
+        // The old ground has steps with an inner corner s, which the hill of the example has not.
+        var map = Map(("Art", "................../.abc............../.def............../.ghi............../................../................../................../..........abbbbbbb/.....abbbbseeeeeee/bbbbbseeeeeeeeeeee/eeeeeeeeeeeeeeeeee"));
+        var rows = Rows(Edit("paint", map, "--like 0,0,5,5 --at 0,9 --profile \"flat 4, up 1, flat 4, gap 3, flat 7\""), "Art").Split('/');
+        Assert.All(rows[6..], r => Assert.Equal("...", r[8..11]));
+        Assert.Contains("the example lacks some of the tiles, which came from", output);
+        Assert.Contains("of the ground that was here above the surface or in a gap:\n    7: 10-17\n    8: 8-10\n    9: 8-10\n    10: 8-10\n", output);
+        // The same without the wall.
+        rows = Rows(Edit("paint", map, "--like 0,0,5,5 --at 0,9 --profile \"flat 8, gap 3, flat 7\""), "Art").Split('/');
+        Assert.Equal("bbbbbbbc...abbbbbb/eeeeeeef...deeeeee", string.Join("/", rows[9..]));
+    }
+
+    [Fact]
+    public void AProfileNamesTilesInAGapThatTheTerrainDoesNotKnow()
+    {
+        var map = MapWith(Set, ("Art", "........./....p..../bbbbbbbbb/eeeekeeee/eeeeeeeee"));
+        Assert.Equal("........./....p..../bbc...abb/eef.k.dee/eef...dee", Paint(map, "--terrain Dirt --at 0,2 --profile \"flat 3, gap 3, flat 3\""));
+        Assert.Contains($"left these other tiles beside the cleared cells: {Set}:{Id('p')}, {Set}:{Id('k')}. If they are the same terrain, give them roles too:\n    1: 4\n    3: 4", output);
+        // The ground around a lake or on a filled layer isn't named.
+        Paint(MapWith(Set, ("Art", "kkkkkkkkk/kkkkkkkkk/bbbbbbbbb/eeeeeeeee/eeeeeeeee")), "--terrain Dirt --at 0,2 --profile \"flat 3, gap 3, flat 3\"");
+        Assert.DoesNotContain("left these other tiles", output);
+    }
+
+    [Theory]
+    // A slope that is three wide.
+    [InlineData("--at 1,2 --draw ///#", "--at 2,2 --draw '\n//#'")]
+    [InlineData("--at 1,1 --draw \"..//##|///###\"", "--at 1,1 --draw '\n..//##\n//####'")]
+    // Terrain that is one cell high, also where cells are erased.
+    [InlineData("--erase 0,0,9,3 --at 1,1 --draw \"####.|###..\"", "--at 0,0 --draw '\n---------\n-####----\n-####----'")]
+    [InlineData("--at 1,1 --draw \"####.|###..\"", "--at 1,1 --draw '\n####\n####'")]
+    // A slope without the ground that it leads to.
+    [InlineData("--at 1,2 --draw /.", "--at 1,2 --draw '\n/#'")]
+    public void ARefusalShowsTheNearestShapeThatHasTiles(string options, string nearest)
+    {
+        var map = MapWith(Set, ("Art", Floor));
+        var error = Error("paint", map, $"--terrain Dirt {options}");
+        Assert.True(error.Contains($"The nearest shape that it has tiles for, instead of --draw, --profile, --box and --erase:\n{nearest}"), error);
+        Paint(map, $"--terrain Dirt {nearest.Replace("'", "\"")}");
+    }
+
+    [Fact]
+    public void EachRowOfALongSlopeThatIsTooGentleGetsOneThatHasTiles()
+    {
+        var map = MapWith(Set, ("Art", Empty(20, 8)));
+        string[] rows = ["............////##", "......./////######", "../////###########", "##################", "##################"];
+        var error = Error("paint", map, $"--terrain Dirt --to-layer Art --at 1,2 --draw {string.Join("|", rows)}");
+        Assert.Contains("\n..............//##\n..........//######\n.....//###########\n######", error);
     }
 
     [Fact]

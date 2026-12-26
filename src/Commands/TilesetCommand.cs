@@ -39,6 +39,11 @@ static class TilesetCommand
             output.Add(line);
             output.AddRange(Properties.Describe(file.Source, tile, "  "));
         }
+        if (type == null)
+        {
+            var slopes = file.Tiles.Select(t => (t.Key, Shape: TileShape.Of(t.Value))).Where(t => t.Shape is { IsSlope: true }).Select(t => ($"slope {t.Key}", new SlopeTile(t.Shape!, file.TileWidth, file.TileHeight))).ToArray();
+            output.AddRange(SlopeGaps.Find(slopes, file.TileWidth, file.TileHeight).Where(g => ids?.Any(id => g.StartsWith($"slope {id} ", StringComparison.Ordinal)) != false));
+        }
         foreach (var id in ids?.Except(file.Tiles.Keys).Except(sets.SelectMany(s => s.Tiles.Keys)) ?? [])
             if (type == null) output.Add($"{id} has no data");
         return string.Join("\n", output);

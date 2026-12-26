@@ -1,13 +1,27 @@
 namespace TmxCli;
 
 /// <summary>The shape to paint: what happens to each cell. '#' is terrain, '-' none, '/' and '\' slopes. Cells that aren't in it stay.</summary>
-class TerrainDrawing(TmxMap map)
+class TerrainDrawing(TmxMap map, Dictionary<int, char>? cells = null)
 {
-    public Dictionary<int, char> Cells { get; } = [];
+    public Dictionary<int, char> Cells { get; } = cells ?? [];
+    /// <summary>The sides where the terrain goes on past the shape, so that it has no edge there.</summary>
+    public Sides Open { get; init; }
+    /// <summary>What to say about it when it is painted.</summary>
+    public List<string> Notes { get; } = [];
+    /// <summary>Cells that should have no terrain, but have something that this terrain doesn't know as its own.</summary>
+    public List<int> Unknown { get; } = [];
 
     public void Fill(CellBox box, char what)
     {
         foreach (var (x, y) in BlockPainter.CellsOf(box)) Cells[y * map.Width + x] = what;
+    }
+
+    /// <summary>The shape as --at and --draw take it.</summary>
+    public string Show()
+    {
+        var bounds = CellList.Bounds(map.Width, [.. Cells.Keys]);
+        var rows = Enumerable.Range(bounds.Top, bounds.Height).Select(y => string.Concat(Enumerable.Range(bounds.Left, bounds.Width).Select(x => Cells.GetValueOrDefault(y * map.Width + x, '.'))));
+        return $"--at {bounds.Left},{bounds.Top} --draw '\n{string.Join("\n", rows)}'";
     }
 
     /// <param name="text">Rows on lines of their own or separated by |.</param>

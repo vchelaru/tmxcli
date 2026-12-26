@@ -22,7 +22,17 @@ public class KeepTests : LetterMaps
         var sky = Rows(made, "Sky").Split('/');
         Assert.Equal((10, "ssssssssssss", "tttttttttttt"), (sky.Length, sky[0], sky[9]));
         Assert.DoesNotContain(".", Rows(made, "Sky"));
+        Assert.DoesNotContain("lack", text);
         Assert.Contains("kept whole: Sky\nkept border: left 1, top 1, right 1, bottom 1 cells", text);
+    }
+
+    [Fact]
+    public void KeepsSomeSidesOfTheBorder()
+    {
+        Assert.DoesNotContain("lack", Cli.Run("new-map", made, "--like", like, "--size", "12,8", "--keep-side", "left,right,top"));
+        Assert.Equal("kkkkkkkkkkkk/" + string.Concat(Enumerable.Repeat("k..........k/", 6)) + "k..........k", Rows(made, "Ground"));
+        Assert.Contains("give --keep-side alone", Assert.Throws<CliError>(() => Cli.Run("new-map", NewSmallPath(), "--like", like, "--keep-border", "--keep-side", "left")).Message);
+        Assert.Contains("--keep-side takes left, right, top and bottom", Assert.Throws<CliError>(() => Cli.Run("new-map", NewSmallPath(), "--like", like, "--keep-side", "")).Message);
     }
 
     [Fact]

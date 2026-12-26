@@ -13,7 +13,7 @@ static class NewMapCommand
         return result;
     }
 
-    public const string Options = "like size tileset layer keep-layer", Switches = "keep-border";
+    public const string Options = "like size tileset layer keep-layer keep-side", Switches = "keep-border";
 
     /// <returns>The new map and what to print. Nothing is saved.</returns>
     public static (TmxMap Map, string Output) Make(Arguments args, string output)
@@ -24,7 +24,7 @@ static class NewMapCommand
         if (size is { } s && (s.Width < 1 || s.Height < 1)) throw new CliError("--size needs a width and height of at least 1");
         var tilesets = (args.GetAll("tileset") ?? []).Select(t => new TsxFile(t)).ToArray();
         var kept = "";
-        if (!args.Has("like") && (args.Has("keep-layer") || args.Has("keep-border"))) throw new CliError("--keep-layer and --keep-border take something over from the map that --like names");
+        if (!args.Has("like") && (args.Has("keep-layer") || args.Has("keep-border") || args.Has("keep-side"))) throw new CliError("--keep-layer, --keep-border and --keep-side take something over from the map that --like names");
         var map = new TmxMap(output, args.Get("like") is { } like ? Emptied(new TmxMap(like)) : Blank());
 
         foreach (var tileset in tilesets)
@@ -41,9 +41,10 @@ static class NewMapCommand
         string Emptied(TmxMap source)
         {
             if (args.Has("layer")) throw new CliError("--layer is for a map without --like, which already gives the layers; change them with \"tmxcli layer\"");
-            if (args.Has("keep-layer") || args.Has("keep-border"))
+            if (args.Has("keep-border") && args.Has("keep-side")) throw new CliError("--keep-border keeps all sides; give --keep-side alone for some of them");
+            if (args.Has("keep-layer") || args.Has("keep-border") || args.Has("keep-side"))
             {
-                var frame = new Frame(source, args.GetAll("keep-layer") ?? [], args.Has("keep-border"));
+                var frame = new Frame(source, args.GetAll("keep-layer") ?? [], args.Has("keep-border") ? Sides.Left | Sides.Right | Sides.Top | Sides.Bottom : BlockCommands.SidesOf(args, "keep-side"));
                 var cleared = new MapEditor(source);
                 foreach (var layer in source.Layers) cleared.SetCells(layer, frame.Kept(layer));
                 foreach (var group in source.Groups) cleared.RemoveChildren(group, [.. group.All("object")]);
