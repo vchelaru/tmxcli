@@ -6,7 +6,7 @@ static class FindCommand
     {
         var args = new Arguments("find", argv, 1, "type tile layer");
         var map = new TmxMap(args.Positional[0]);
-        var wanted = args.OneOf("type", "tile") == "type" ? map.GidsOfType(args.Get("type")!) : [map.ParseTile(args.Get("tile")!)];
+        var wanted = args.OneOf("type", "tile") == "type" ? map.GidsOfType(args.Get("type")!, inMap: true) : [map.ParseTile(args.Get("tile")!)];
         var output = new List<string>();
         foreach (var layer in args.Get("layer") is { } name ? [map.FindLayer(name)] : map.Layers)
         {

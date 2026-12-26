@@ -9,7 +9,7 @@ static class TilesetCommand
         var ids = args.Has("id") || args.Has("box") ? file.ParseIds(args) : null;
         var type = args.Get("type");
         var image = file.Element.First("image")!;
-        var output = new List<string> { $"{file.Count} tiles of {file.Element["tilewidth"]}x{file.Element["tileheight"]}, {file.Element["columns"]} columns, {image["source"]}" };
+        var output = new List<string> { $"{file.Count} tiles of {file.Element["tilewidth"]}x{file.Element["tileheight"]}, {file.Columns} columns, {image["source"]}" };
         if (args.Get("picture") is { } picture)
         {
             if (args.Has("id") || type != null) throw new CliError("--picture shows a --box of tiles or all of them, not single ones by --id or --type");

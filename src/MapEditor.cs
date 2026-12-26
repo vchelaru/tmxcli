@@ -62,6 +62,9 @@ class MapEditor(TmxMap map) : TextEditor(map.Source, map.Element)
 
     public void CheckOutput(string path) => CheckOutput(path, map.File, ".tmx", "tileset", map.Tilesets.Select(t => t.RelativePath).OfType<string>());
 
+    /// <summary>Refuses an output folder from which a tileset that was just added wouldn't resolve.</summary>
+    public void CheckTilesets(string original) => CheckOutput(map.File, original, ".tmx", "tileset", map.Tilesets.Select(t => t.RelativePath).OfType<string>());
+
     public void Save(string path)
     {
         CheckOutput(path);

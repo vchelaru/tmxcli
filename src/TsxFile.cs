@@ -26,13 +26,15 @@ class TsxFile
         Element = XmlElement.Parse(Source, file);
         if (Element.Name != "tileset") throw new CliError($"{file}: not a .tsx tileset");
         if (Element.First("image") == null) throw new CliError($"{file}: image-collection tilesets are not supported");
-        Count = uint.Parse(Element["tilecount"]!);
-        Columns = Math.Max(1, int.Parse(Element["columns"] ?? "1"));
+        (Count, var columns) = TilesetLayout.Read(Element, Path.GetFullPath(Element.First("image")!["source"]!, Path.GetDirectoryName(Path.GetFullPath(file))!));
+        Columns = (int)columns;
         (TileWidth, TileHeight) = (int.Parse(Element["tilewidth"]!), int.Parse(Element["tileheight"]!));
         (Margin, Spacing) = (int.Parse(Element["margin"] ?? "0"), int.Parse(Element["spacing"] ?? "0"));
         foreach (var tile in Element.All("tile"))
             if (!Tiles.TryAdd(uint.Parse(tile["id"]!), tile)) throw new CliError($"{file}: tile {tile["id"]} is listed twice");
     }
+
+    public static bool IsSame(string a, string b) => string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The tiles that --id and --box name, in id order.</summary>
     public uint[] ParseIds(Arguments args) => [.. (args.GetAll("id") ?? []).Select(ParseId).Concat((args.GetAll("box") ?? []).SelectMany(b => IdsIn(ParseBox(b)))).Distinct().Order()];

@@ -5,6 +5,8 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
 {
     TilesetDetails? details;
 
+    public XmlElement Element => element;
+
     public uint FirstGid { get; } = uint.Parse(element["firstgid"]!);
     /// <summary>The .tsx path as written in the map, or null when the tileset is embedded.</summary>
     public string? Source => element["source"];
@@ -19,6 +21,8 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
     public string Key => Source != null
         ? Resolve(mapFile, Source).ToLowerInvariant()
         : $"embedded {Name}, {Details.Image.ToLowerInvariant()}, {Details.Count} tiles, {Details.Columns} columns";
+
+    public bool IsFile(string tsx) => Source != null && TsxFile.IsSame(Resolve(mapFile, Source), tsx);
 
     static string Resolve(string fromFile, string path) => Path.GetFullPath(path, Path.GetDirectoryName(Path.GetFullPath(fromFile))!);
 
@@ -49,7 +53,9 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
             if (tile.First("animation")?.First("frame") is { } frame) firstFrames[id] = uint.Parse(frame["tileid"]!);
             if (tile.First("objectgroup") is { } group && group.All("object").Select(o => new MapObject(group, o)).ToArray() is { Length: > 0 } shapes) objects[id] = shapes;
         }
-        return new(uint.Parse(tileset["tilecount"]!), uint.Parse(tileset["columns"]!), Resolve(file, image["source"]!), types, firstFrames, objects,
+        var path = Resolve(file, image["source"]!);
+        var (count, columns) = TilesetLayout.Read(tileset, path);
+        return new(count, columns, path, types, firstFrames, objects,
             int.Parse(tileset["margin"] ?? "0"), int.Parse(tileset["spacing"] ?? "0"));
     }
 }
@@ -58,3 +64,20 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
 /// <param name="FirstFrames">The tile an animated tile shows first, by tile id.</param>
 /// <param name="Objects">The collision shapes by tile id, for tiles that have some.</param>
 record TilesetDetails(uint Count, uint Columns, string Image, Dictionary<uint, string> Types, Dictionary<uint, uint> FirstFrames, Dictionary<uint, MapObject[]> Objects, int Margin, int Spacing);
+
+static class TilesetLayout
+{
+    /// <summary>As Tiled counts them: the margin is only taken off at the left and top.</summary>
+    public static (int Columns, int Rows) Of(int imageWidth, int imageHeight, int tileWidth, int tileHeight, int margin, int spacing) =>
+        ((imageWidth - margin + spacing) / (tileWidth + spacing), (imageHeight - margin + spacing) / (tileHeight + spacing));
+
+    /// <summary>A tileset's number of tiles and columns. Files from old versions of Tiled leave them out, and then the image's size tells.</summary>
+    public static (uint Count, uint Columns) Read(XmlElement tileset, string imagePath)
+    {
+        if (tileset["tilecount"] is { } count && tileset["columns"] is { } columns) return (uint.Parse(count), Math.Max(1, uint.Parse(columns)));
+        var image = tileset.First("image")!;
+        var (width, height) = image["width"] is { } w && image["height"] is { } h ? (int.Parse(w), int.Parse(h)) : TilesetArt.Read(imagePath) is var read ? (read.Width, read.Height) : default;
+        var (x, y) = Of(width, height, int.Parse(tileset["tilewidth"]!), int.Parse(tileset["tileheight"]!), int.Parse(tileset["margin"] ?? "0"), int.Parse(tileset["spacing"] ?? "0"));
+        return (uint.Parse(tileset["tilecount"] ?? $"{x * y}"), (uint)Math.Max(1, x));
+    }
+}

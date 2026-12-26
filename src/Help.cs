@@ -271,7 +271,7 @@ static class Help
             "Run several edit commands, one per line of a file or stdin, on one map",
             "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)",
             $$"""
-            Each line is a set, block, cut, move, copy, layer, resize or object command without "tmxcli" and without the map paths:
+            Each line is a set, block, cut, move, copy, layer, resize, object or map-tileset command without "tmxcli" and without the map paths:
               copy --all-layers --box 42,38,21,8 --to 42,24
               set --layer "Object Layer" --at 3,4 --clear
             Each command sees what the lines before it did. <out.tmx> is written once, after the last line, and is the same as if the
@@ -281,6 +281,18 @@ static class Help
             {{Output}}
             """,
             "tmxcli batch Level1Map.tmx Level1Map.tmx --file edits.txt"),
+        new("map-tileset",
+            "Add a tileset to a map, remove one, or swap one for another",
+            "tmxcli map-tileset <in.tmx> <out.tmx> (--add <set.tsx> | --remove <tileset> | --swap <tileset>=<new.tsx>)",
+            """
+            --add <set.tsx>               Put it after the others. Its tiles must be the size of the map's cells.
+            --remove <tileset>            Refused when a cell or object uses it; the message lists them.
+            --swap <tileset>=<new.tsx>    Tile 5 becomes tile 5 of the new one, in all cells and objects. Refused when the new one has too few tiles.
+                                          If the map has the new one too, the two become one. This also replaces a tileset that is stored in the map.
+            Tilesets behind one that needs more room get new numbers, along with their cells and objects; the output says so. Every command that
+            edits a map does the same when a tileset has grown past the start of the next one and you use one of its new tiles.
+            """,
+            "tmxcli map-tileset Level1.tmx Level1.tmx --add Cave.tsx"),
         new("new-map",
             "Make an empty map with the layers and tilesets of another map, or from scratch",
             "tmxcli new-map <out.tmx> --like <map.tmx> [--size w,h] [--tileset <set.tsx>]...",
@@ -305,6 +317,20 @@ static class Help
             "tmxcli tileset --picture" shows it all.
             """,
             "tmxcli new-tileset Cave.png Cave.tsx --tile-size 16,16"),
+        new("refresh-tileset",
+            "Bring a .tsx tileset, and the maps that use it, up to date after its PNG changed size",
+            "tmxcli refresh-tileset <in.tsx> <out.tsx> [--map <map.tmx>]...",
+            """
+            Reads the PNG's size and corrects the image size, number of tiles and columns.
+            Tile ids count along the rows of the image, so they change when the image gets wider or narrower. Everything in the tileset that names a
+            tile then moves along: types, shapes, animations and terrains. This expects old tiles to be where they were on the PNG, with new ones
+            added to the right or below; it can't see tiles that moved.
+            --map <map.tmx>    Also change this map, in place, so it shows the same tiles as before. Repeat for each map that uses the tileset. <out.tsx>
+                               must then be the input file. Do this in the same call, since the old width is gone afterwards. When ids change, maps in
+                               the tileset's folder and below that aren't named are listed and nothing is written.
+            Refuses when the image no longer reaches a tile that has data or is used in a named map.
+            """,
+            "tmxcli refresh-tileset Cave.tsx Cave.tsx --map Level1.tmx --map Level2.tmx"),
         new("tileset",
             "List or draw a .tsx tileset's tiles with their type, collision shape, terrain role, animation and properties",
             "tmxcli tileset <set.tsx> [--picture <out.png>] [--box x,y,w,h]... [--id <id>]... [--type <type>]",

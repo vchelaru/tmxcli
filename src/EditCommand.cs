@@ -19,10 +19,23 @@ record EditCommand(string Name, string WithValue, string Switches, Func<TmxMap, 
     /// <returns>The map as it will be in the output file, and what to print. Nothing is saved.</returns>
     public (TmxMap Edited, string Output) Apply(TmxMap map, Arguments args, string outputFile)
     {
+        var (original, renumbered) = (map, "");
         var editor = new MapEditor(map);
-        var output = Edit(map, args, editor);
+        string output;
+        try { output = Edit(map, args, editor); }
+        catch (TilesetOverlapException)
+        {
+            // Give the grown tileset room first, as Tiled does when it saves.
+            editor = new(map);
+            renumbered = new TilesetNumbers(map).Write(editor);
+            map = new(map.File, editor.Apply());
+            editor = new(map);
+            output = Edit(map, args, editor);
+        }
+        if (renumbered != "") output += $"\na tileset had grown into the next one's numbers, so the map was {renumbered}";
         var edited = new TmxMap(outputFile, editor.Apply());
-        ObjectNames.Check(map, edited);
+        new MapEditor(edited).CheckTilesets(original.File);
+        ObjectNames.Check(original, edited);
         return (edited, output);
     }
 }

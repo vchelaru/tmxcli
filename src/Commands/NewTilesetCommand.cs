@@ -16,8 +16,7 @@ static class NewTilesetCommand
         var name = args.Get("name") ?? Path.GetFileNameWithoutExtension(output);
 
         var picture = TilesetArt.Read(image);
-        // As Tiled counts them: the margin is only taken off at the left and top.
-        var (columns, rows) = ((picture.Width - margin + spacing) / (width + spacing), (picture.Height - margin + spacing) / (height + spacing));
+        var (columns, rows) = TilesetLayout.Of(picture.Width, picture.Height, width, height, margin, spacing);
         if (columns < 1 || rows < 1) throw new CliError($"{image} is {picture.Width}x{picture.Height}, too small for one tile");
         var notes = SheetGrid.Check(picture, width, height, margin, spacing).ToList();
         var (restX, restY) = (picture.Width - margin + spacing - columns * (width + spacing), picture.Height - margin + spacing - rows * (height + spacing));

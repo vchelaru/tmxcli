@@ -158,9 +158,12 @@ class TmxMap
         var (tileset, id) = source.TileOf(gid);
         var key = tileset.Key;
         var mine = Tilesets.FirstOrDefault(t => t.Key == key)
-            ?? throw new CliError($"{File} doesn't use tileset {Text.Quote(tileset.Name)} ({key}), which the box needs; add it in Tiled first");
-        return mine.FirstGid + id | Gid.FlipsOf(gid);
+            ?? throw new CliError($"{File} doesn't use tileset {Text.Quote(tileset.Name)} ({key}), which the box needs; add it with \"tmxcli map-tileset --add\" first");
+        return GidOf(mine, id) | Gid.FlipsOf(gid);
     }
+
+    public Tileset FindTileset(string name) => Tilesets.FirstOrDefault(t => t.Name == name)
+        ?? throw new CliError($"{File}: no tileset named {Text.Quote(name)}. Tilesets: {string.Join(", ", Tilesets.Select(t => Text.Quote(t.Name)))}");
 
     /// <summary>The gid of a tile written as "Tile_Sheet:38".</summary>
     public uint ParseTile(string tile)
@@ -168,16 +171,25 @@ class TmxMap
         var colon = tile.LastIndexOf(':');
         if (colon < 1 || !tile[(colon + 1)..].All(char.IsAsciiDigit) || !uint.TryParse(tile[(colon + 1)..], out var id))
             throw new CliError($"expected --tile <tileset>:<id>, such as Tile_Sheet:38: {tile}");
-        var tileset = Tilesets.FirstOrDefault(t => t.Name == tile[..colon])
-            ?? throw new CliError($"{File}: no tileset named {Text.Quote(tile[..colon])}. Tilesets: {string.Join(", ", Tilesets.Select(t => Text.Quote(t.Name)))}");
+        var tileset = FindTileset(tile[..colon]);
         if (id >= tileset.Details.Count) throw new CliError($"tile id {id} is out of range; {Text.Quote(tileset.Name)} has ids 0..{tileset.Details.Count - 1}");
-        return tileset.FirstGid + id;
+        return GidOf(tileset, id);
     }
 
-    public uint[] GidsOfType(string type)
+    /// <summary>A tile's number in this map.</summary>
+    uint GidOf(Tileset tileset, uint id)
     {
-        var hits = Tilesets.SelectMany(t => t.Details.Types.Where(p => p.Value == type).Select(p => t.FirstGid + p.Key)).ToArray();
-        if (hits.Length > 0) return hits;
+        var gid = tileset.FirstGid + id;
+        var owner = TileOf(gid).Tileset;
+        return owner == tileset ? gid
+            : throw new TilesetOverlapException($"{File}: tile {tileset.Name}:{id} can't be in this map yet, since its number {gid} belongs to {Text.Quote(owner.Name)}: {Text.Quote(tileset.Name)} has grown since the map was made");
+    }
+
+    /// <param name="inMap">Only those that the map's cells can hold; see <see cref="GidOf"/>.</param>
+    public uint[] GidsOfType(string type, bool inMap = false)
+    {
+        var tiles = Tilesets.SelectMany(t => t.Details.Types.Where(p => p.Value == type).Select(p => (Tileset: t, Id: p.Key))).ToArray();
+        if (tiles.Length > 0) return [.. tiles.Where(t => !inMap || TileOf(t.Tileset.FirstGid + t.Id).Tileset == t.Tileset).Select(t => GidOf(t.Tileset, t.Id))];
         var all = Tilesets.SelectMany(t => t.Details.Types.Values).Distinct().Order(StringComparer.Ordinal);
         throw new CliError($"{File}: no tile has type {Text.Quote(type)}. Types: {string.Join(", ", all)}");
     }

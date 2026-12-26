@@ -17,17 +17,8 @@ static class NewMapCommand
 
         foreach (var tileset in tilesets)
         {
-            if ((tileset.TileWidth, tileset.TileHeight) != (map.TileWidth, map.TileHeight))
-                throw new CliError($"{tileset.File} has {tileset.TileWidth}x{tileset.TileHeight} tiles but the map grid is {map.TileWidth}x{map.TileHeight}");
-            var path = Relative(tileset.File);
-            if (map.Tilesets.Any(t => t.Key == Path.GetFullPath(tileset.File).ToLowerInvariant())) continue;
             var editor = new MapEditor(map);
-            var firstGid = map.Tilesets.LastOrDefault() is { } last ? last.FirstGid + last.Details.Count : 1;
-            var element = $"<tileset firstgid=\"{firstGid}\" source=\"{XmlElement.EscapeAttribute(path)}\"{editor.SelfClose}";
-            if (map.Element.All("tileset").LastOrDefault() is { } previous) editor.Replace(previous.End, previous.End, editor.Lead(previous) + element);
-            else if (map.Element.Children.FirstOrDefault(c => c.Name != "properties") is { } next) editor.Replace(editor.LeadStart(next), editor.LeadStart(next), editor.Lead(next) + element);
-            else editor.Append(map.Element, editor.ChildLead(map.Element) + element);
-            map = new(output, editor.Apply());
+            if (MapTilesetCommand.Add(map, editor, tileset)) map = new(output, editor.Apply());
         }
         File.WriteAllBytes(output, Encoding.Latin1.GetBytes(map.Source));
         return $"{map.Width}x{map.Height} cells of {map.TileWidth}x{map.TileHeight}\ntilesets: {string.Join(", ", map.Tilesets.Select(t => Text.Quote(t.Name)))}\n" +

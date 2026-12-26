@@ -22,6 +22,7 @@ Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the 
 - **Place enemies, doors and other objects by cell**: `object --copy 2 --cell 37,16` adds one more like object 2. `render` draws those that show a tile.
 - **When several tiles share a type**, `set --type` is refused and lists them; pass one with `--tile`.
 - **Turn a sheet of ground pieces into a tileset in this order**: `new-tileset`, `tile --box --type --shape`, `terrain --box`, then look at `tileset --picture`. Shapes come before terrain, because a sloped shape is what makes a tile a slope there. Suggested shapes and roles are guesses, the ones without CHECK too; compare each with the picture before building with it.
+- **After a tileset's PNG changes size, run `refresh-tileset` with every map that uses it, in one call.** A wider or narrower image changes the tile ids, and editing the size by hand loses the old width that the maps need. New art goes to the right of or below the old.
 - **Tile animations in a `.tsx` belong to `aecli`.** `tmxcli tile` edits the rest of a tile.
 - **Grow a level on the right and bottom.** Growing the left or top moves the tiles but not what the game places itself, such as entities placed in Glue.
 - **An object name can be used once per map**, across all object groups; a second one crashes FlatRedBall games at load. `object` refuses it and `info` lists any already there. Leave objects unnamed unless code looks them up by name.
