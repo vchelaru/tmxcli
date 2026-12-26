@@ -63,14 +63,15 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
         var path = Resolve(file, image["source"]!);
         var (count, columns) = TilesetLayout.Read(tileset, path);
         return new(count, columns, path, types, firstFrames, objects,
-            int.Parse(tileset["margin"] ?? "0"), int.Parse(tileset["spacing"] ?? "0"));
+            int.Parse(tileset["margin"] ?? "0"), int.Parse(tileset["spacing"] ?? "0"), tileset, file);
     }
 }
 
 /// <param name="Types">Collision or other type by tile id, for tiles that have one.</param>
 /// <param name="FirstFrames">The tile an animated tile shows first, by tile id.</param>
 /// <param name="Objects">The collision shapes by tile id, for tiles that have some.</param>
-record TilesetDetails(uint Count, uint Columns, string Image, Dictionary<uint, string> Types, Dictionary<uint, uint> FirstFrames, Dictionary<uint, MapObject[]> Objects, int Margin, int Spacing);
+/// <param name="Element">The tileset itself, from File: its .tsx, or the map when it is embedded.</param>
+record TilesetDetails(uint Count, uint Columns, string Image, Dictionary<uint, string> Types, Dictionary<uint, uint> FirstFrames, Dictionary<uint, MapObject[]> Objects, int Margin, int Spacing, XmlElement Element, string File);
 
 static class TilesetLayout
 {

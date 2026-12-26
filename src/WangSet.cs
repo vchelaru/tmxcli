@@ -37,7 +37,9 @@ class WangSet
         }
     }
 
-    public static WangSet[] AllOf(TsxFile file) => [.. (file.Element.First("wangsets")?.All("wangset") ?? []).Select(s => new WangSet(s, file.File))];
+    public static WangSet[] AllOf(TsxFile file) => AllOf(file.Element, file.File);
+
+    public static WangSet[] AllOf(XmlElement tileset, string file) => [.. (tileset.First("wangsets")?.All("wangset") ?? []).Select(s => new WangSet(s, file))];
 
     public static string SlopesOf(string terrain) => terrain + Suffix;
 
@@ -72,18 +74,7 @@ class TerrainEditor(TsxFile original, string terrain)
         var shape = TileShape.Of(File.Tiles.GetValueOrDefault(id));
         if (shape is not { IsSlope: true })
             throw new CliError($"tile {id} has no sloped collision shape, which tells how high the slope is at its sides; give it one first with \"tmxcli tile --id {id} --shape auto\" or --polygon");
-        var (w, h) = (File.TileWidth, File.TileHeight);
-        (double X, double Y)[] corners = [(w, 0), (w, h), (0, h), (0, 0)];
-        // A corner is solid when a point just inside the cell is, but the tip of a slope that only touches it isn't.
-        bool Solid(double x, double y) => shape.Contains(Math.Clamp(x, 0.02 * w, 0.98 * w), Math.Clamp(y, 0.02 * h, 0.98 * h));
-        var solid = corners.Select(c => Solid(c.X, c.Y)).ToArray();
-        // corners[i] is at index 2i + 1 of the wangid, and the side after it at 2i + 2.
-        var wangId = new int[8];
-        for (var i = 0; i < 4; i++)
-        {
-            wangId[2 * i + 1] = solid[i] ? 1 : 0;
-            wangId[(2 * i + 2) % 8] = shape.Fills(corners[i], corners[(i + 1) % 4]) ? 1 : 0;
-        }
+        int[] wangId = [.. new SlopeTile(shape, File.TileWidth, File.TileHeight).Solid.Select(s => s ? 1 : 0)];
         if (Set(true)?.Tiles.GetValueOrDefault(id) is { } old && old[WangSet.Bottom] > 1) wangId[WangSet.Bottom] = old[WangSet.Bottom];
         Place(id, slopes: true, wangId);
     }

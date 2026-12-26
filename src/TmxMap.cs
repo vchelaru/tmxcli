@@ -177,7 +177,7 @@ class TmxMap
     }
 
     /// <summary>A tile's number in this map.</summary>
-    uint GidOf(Tileset tileset, uint id)
+    public uint GidOf(Tileset tileset, uint id)
     {
         var gid = tileset.FirstGid + id;
         var owner = TileOf(gid).Tileset;
