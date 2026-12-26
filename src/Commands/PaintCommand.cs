@@ -8,7 +8,7 @@ static class PaintCommand
     static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
         var tiles = TerrainTiles.Stored(map, args.Require("terrain"), args.Get("to-layer"));
-        var drawing = new TerrainDrawing(map) { Open = SidesOf(args, "open") };
+        var drawing = new TerrainDrawing(map) { Open = SidesOf(args) };
         foreach (var box in args.GetAll("box") ?? []) drawing.Fill(CellBox.Parse(map, box), '#');
         foreach (var box in args.GetAll("erase") ?? []) drawing.Fill(CellBox.Parse(map, box, "erase"), '-');
         if (args.Has("draw") && args.Has("profile")) throw new CliError("give either --draw or --profile");
@@ -33,12 +33,12 @@ static class PaintCommand
         return TerrainPainter.Paint(map, tiles, drawing, editor);
     }
 
-    public static Sides SidesOf(Arguments args, string option) => (args.Get(option)?.Split(',') ?? []).Aggregate(Sides.None, (all, side) => all | side switch
+    static Sides SidesOf(Arguments args) => (args.Get("open")?.Split(',') ?? []).Aggregate(Sides.None, (all, side) => all | side switch
     {
         "left" => Sides.Left,
         "right" => Sides.Right,
         "top" => Sides.Top,
         "bottom" => Sides.Bottom,
-        _ => throw new CliError($"--{option} takes left, right, top and bottom, separated by commas: {Text.Quote(side)}"),
+        _ => throw new CliError($"--open takes left, right, top and bottom, separated by commas: {Text.Quote(side)}"),
     });
 }

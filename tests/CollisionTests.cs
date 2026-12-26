@@ -59,12 +59,15 @@ public class CollisionTests
     public void ATypeWithoutShapesFillsItsCellsAndATileMissingItsTypesShapeDependsOnTheEngine()
     {
         var map = Map(("L", [1, 3, 4, 0, 1, 0]));
-        Assert.Equal("#.p.#.", Cells(Render(map, "--engine", "frb1")));
+        Assert.Equal("#.p.#.", Cells(Render(map, "--engine", "frb1", "--type", "PitCollision")));
         Assert.EndsWith("\ncollision rule: frb1 (--engine)\ncollision: SolidCollision #ff0000, PitCollision #ffffff", output);
-        Assert.Equal("##p.#.", Cells(Render(map, "--engine", "frb2")));
+        Assert.Equal("##p.#.", Cells(Render(map, "--engine", "frb2", "--type", "PitCollision")));
         // Unknown: a tile that may be solid is shown.
-        Assert.Equal("##p.#.", Cells(Render(map)));
+        Assert.Equal("##p.#.", Cells(Render(map, "--type", "PitCollision")));
         Assert.Contains("\ncollision rule: frb2 (the default: ", output);
+        // Its name alone doesn't tell that it collides.
+        Assert.Equal("##..#.", Cells(Render(map)));
+        Assert.Contains("other tile types, not drawn or compared: PitCollision (1 cells)", output);
     }
 
     /// <summary>A map in a Content folder below a project with this reference, and its tileset.</summary>
@@ -92,8 +95,8 @@ public class CollisionTests
         Assert.Equal(".#..#.", Cells(Render(map, "--type", "Door")));
         Assert.EndsWith("compared: Solid (2 cells); --type <name> adds one the game collides with\ncollision: Door #ff0000", output);
         // An added type doesn't take another's color.
-        Render(Map(("L", [3, 4, 0, 0, 0, 0])), "--type", "SolidCollision");
-        Assert.Contains("PitCollision #ff0000", output);
+        Render(Map(("L", [3, 4, 0, 0, 0, 0])), "--type", "PitCollision");
+        Assert.Contains("SolidCollision #ff0000, PitCollision #ffffff", output);
         Render(map, "--type", "Door", "--type", "Solid");
         Assert.DoesNotContain("other tile types", output);
 
@@ -130,7 +133,7 @@ public class CollisionTests
     [InlineData("<PackageReference Include=\"FlatRedBallDesktopGL\" />", ".", "#.p.#.", "frb1 (Game.csproj)")]
     public void TheEngineComesFromTheMapsProject(string reference, string gitAt, string cells, string rule)
     {
-        Assert.Equal(cells, Cells(Render(MapInProject(reference, gitAt))));
+        Assert.Equal(cells, Cells(Render(MapInProject(reference, gitAt), "--type", "PitCollision")));
         Assert.Contains($"\ncollision rule: {rule}", output);
     }
 
@@ -139,10 +142,10 @@ public class CollisionTests
     {
         const string frb1 = "<PackageReference Include=\"FlatRedBallDesktopGL\" />", frb2 = "<PackageReference Include=\"FlatRedBall2.MonoGame\" />";
         var (one, two, loose) = (MapInProject(frb1), MapInProject(frb2), MapInProject(null));
-        Assert.Equal("the collision is the same\ncollision rule: frb1 (Game.csproj)", Cli.Run("diff", loose, one, "--collision"));
-        Assert.Equal("the collision is the same\ncollision rule: frb1 (Game.csproj)", Cli.Run("diff", one, loose, "--collision"));
+        Assert.Equal("the collision is the same\ncollision rule: frb1 (Game.csproj)", Cli.Run("diff", loose, one, "--collision", "--type", "PitCollision"));
+        Assert.Equal("the collision is the same\ncollision rule: frb1 (Game.csproj)", Cli.Run("diff", one, loose, "--collision", "--type", "PitCollision"));
         Assert.Equal($"collision 1 cells differ, bounds 1,0,1,1\n none -> SolidCollision 100% x1\n  0: 1\n{one}: collision rule: frb1 (Game.csproj)\n{two}: collision rule: frb2 (Game.csproj)",
-            Cli.Run("diff", one, two, "--collision"));
+            Cli.Run("diff", one, two, "--collision", "--type", "PitCollision"));
         Assert.StartsWith("the collision is the same\n", Cli.Run("diff", one, two, "--collision", "--engine", "frb2"));
         // Tile 2 mirrored: a full cell collides the same, while a tile without collision is compared by its art.
         var mirrored = Map(("L", [3, 3 | H, 0, 0, 0, 0]));
@@ -175,7 +178,7 @@ public class CollisionTests
     public void SaysWhenFrb2CollisionObjectsAreMissing()
     {
         var map = Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0]) +
-            " <objectgroup id=\"2\" name=\"O\">\r\n  <object id=\"1\" type=\"PitCollision\" x=\"0\" y=\"0\" width=\"4\" height=\"2\"/>\r\n  <object id=\"2\" type=\"Door\" x=\"0\" y=\"0\" width=\"4\" height=\"2\"/>\r\n </objectgroup>\r\n", tilesets: $"{Shapes} two"));
+            " <objectgroup id=\"2\" name=\"O\">\r\n  <object id=\"1\" type=\"SolidCollision\" x=\"0\" y=\"0\" width=\"4\" height=\"2\"/>\r\n  <object id=\"2\" type=\"Door\" x=\"0\" y=\"0\" width=\"4\" height=\"2\"/>\r\n </objectgroup>\r\n", tilesets: $"{Shapes} two"));
         const string warning = "\nnot included: 1 collision objects on object layers in ";
         Render(map, "--engine", "frb2");
         Assert.Contains(warning, output);

@@ -20,12 +20,11 @@ record CollisionShape(string Type, (double X, double Y)[] Points)
 /// <summary>
 /// The collision shapes of a map's tiles, made as the game does.
 /// FlatRedBall 1 (LayeredTileMap): a type that has shapes on any of its tiles comes from those shapes, so its tiles without one have no
-/// collision, and any other collision type fills the whole cell.
+/// collision, and a type that --type adds fills the whole cell.
 /// FlatRedBall 2 (TileMapCollisions): each tile has its own shapes, or fills the whole cell when it has none.
 /// </summary>
-/// <param name="extra">Types that the game makes collision from although their names don't tell.</param>
-/// <param name="fillsUnsupported">Whether a shape that isn't supported, such as a circle, counts as the whole cell. Otherwise it is refused.</param>
-class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra, bool fillsUnsupported = false)
+/// <param name="extra">Types without any shapes that --type adds.</param>
+class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra)
 {
     /// <summary>The types with shapes, and the shapes of each tile that has them, by gid without flips.</summary>
     readonly HashSet<string> shapedTypes = [.. map.Tilesets.SelectMany(t => t.Details.Objects.Keys.Select(id => t.Details.Types.GetValueOrDefault(id))).OfType<string>()];
@@ -40,22 +39,22 @@ class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra, bo
     }
 
     /// <summary>Every collision type of the map's tilesets, in tile order. Those that --type adds come last, so they don't change the others' colors.</summary>
-    public string[] Types => [.. map.Tilesets.SelectMany(t => t.Details.Types.OrderBy(p => p.Key).Select(p => p.Value)).Where(t => IsCollision(t) || shapedTypes.Contains(t)).Distinct().OrderBy(extra.Contains)];
+    public string[] Types => [.. map.Tilesets.SelectMany(t => t.Details.Types.OrderBy(p => p.Key).Select(p => p.Value)).Where(IsCollision).Distinct().OrderBy(extra.Contains)];
 
     /// <summary>A warning about the map's objects that FlatRedBall 2 also makes collision from, or nothing.</summary>
     public string[] ObjectWarning()
     {
-        var count = engine == Engine.Frb1 ? 0 : map.Objects.Count(o => o.Shape is "rectangle" or "polygon" && o.Type is { } type && (IsCollision(type) || shapedTypes.Contains(type)));
+        var count = engine == Engine.Frb1 ? 0 : map.Objects.Count(o => o.Shape is "rectangle" or "polygon" && o.Type is { } type && IsCollision(type));
         return count == 0 ? [] : [$"not included: {count} collision objects on object layers in {map.File}; \"tmxcli objects\" lists them"];
     }
 
-    bool IsCollision(string type) => type.EndsWith("Collision", StringComparison.Ordinal) || extra.Contains(type);
+    bool IsCollision(string type) => shapedTypes.Contains(type) || extra.Contains(type);
 
     /// <summary>Says which other types the layers have, since the game may make collision from those too, or nothing.</summary>
     public string[] LeftOut(IEnumerable<Layer> layers)
     {
         var types = layers.SelectMany(l => l.Gids).Where(g => g != 0).GroupBy(Gid.WithoutFlips).Select(g => (Type: map.TypeOf(g.Key), Count: g.Count()))
-            .Where(t => !string.IsNullOrEmpty(t.Type) && !IsCollision(t.Type) && !shapedTypes.Contains(t.Type)).GroupBy(t => t.Type, t => t.Count)
+            .Where(t => !string.IsNullOrEmpty(t.Type) && !IsCollision(t.Type)).GroupBy(t => t.Type, t => t.Count)
             .Select(g => $"{Text.Quote(g.Key!)} ({g.Sum()} cells)").Order(StringComparer.Ordinal).ToArray();
         return types.Length == 0 ? [] : [$"other tile types, not drawn or compared: {string.Join(", ", types)}; --type <name> adds one the game collides with"];
     }
@@ -91,14 +90,14 @@ class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra, bo
         if (engine == Engine.Frb2) return Frb2ShapesOf();
         if (tileset.Details.Objects.TryGetValue(id, out var objects))
             return tileset != layerTileset ? [] : [.. objects.Select(o => new CollisionShape(o.Type is { Length: > 0 } own ? own : type ?? layerName, [.. PointsOf(o, map.TileName(gid)).Select(Flip)]))];
-        return type != null && IsCollision(type) && !shapedTypes.Contains(type) ? [new(type, Rectangle(0, 0, map.TileWidth, map.TileHeight))] : [];
+        return type != null && !shapedTypes.Contains(type) && IsCollision(type) ? [new(type, Rectangle(0, 0, map.TileWidth, map.TileHeight))] : [];
 
         CollisionShape[] Frb2ShapesOf()
         {
             // Other kinds of shapes are ignored, and a tile that has only those counts as having none.
             var shapes = tileset.Details.Objects.GetValueOrDefault(id, []).Where(o => o.Shape is "rectangle" or "polygon").ToArray();
             if (shapes.Length > 0) return [.. shapes.Select(o => new CollisionShape(type ?? layerName, [.. PointsOf(o, map.TileName(gid)).Select(Flip)]))];
-            return type != null && (IsCollision(type) || shapedTypes.Contains(type)) ? [new(type, Rectangle(0, 0, map.TileWidth, map.TileHeight))] : [];
+            return type != null && IsCollision(type) ? [new(type, Rectangle(0, 0, map.TileWidth, map.TileHeight))] : [];
         }
 
         (double X, double Y) Flip((double X, double Y) p)
@@ -111,7 +110,7 @@ class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra, bo
     IEnumerable<(double X, double Y)> PointsOf(MapObject o, string tile)
     {
         if (o.Shape is not ("rectangle" or "polygon") || o.Element["rotation"] is not (null or "0"))
-            return fillsUnsupported ? Rectangle(0, 0, map.TileWidth, map.TileHeight) : throw new CliError($"tile {tile} has a collision shape that is not a plain rectangle or polygon ({o.Describe()}); only those are supported");
+            throw new CliError($"tile {tile} has a collision shape that is not a plain rectangle or polygon ({o.Describe()}); only those are supported");
         return o.Points is { } points ? MapObject.ParsePoints(points["points"]!).Select(p => (o.X + p.X, o.Y + p.Y)) : Rectangle(o.X, o.Y, o.Width, o.Height);
     }
 

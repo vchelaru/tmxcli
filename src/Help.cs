@@ -35,7 +35,7 @@ static class Help
             $$"""
             Layers and object groups are listed in file order: the first is drawn first, so later ones cover it.
             Each layer shows its count of painted cells, and "hidden", "locked", opacity, tint, offset and parallax when set. "tmxcli objects" lists the
-            objects themselves. Object names used twice are listed at the end, since they crash the game when it loads the map.
+            objects themselves. Object names used more than once are listed at the end.
             """,
             "tmxcli info Level1Map.tmx"),
         new("tiles",
@@ -67,14 +67,13 @@ static class Help
             --no-objects     Leave out the objects that show a tile, such as enemies and doors. They are drawn otherwise, where their group
                              is among the layers, but not with --layer or --ids. The output says how many were drawn.
             --glue <screen>  Mark where the items placed in this Glue screen sit, and print each one's number, name, type and cell.
-                             "ON SolidCollision" means GameplayLayer is solid at the item's position. Only this file is read, so
-                             items placed in the screen it inherits from are missing.
+                             Only this file is read, so items placed in the screen it inherits from are missing.
             --scale <n>      Enlarge the picture, markers included, 1 to 8 times with hard pixel edges.
             --grid           Put the numbers of the columns and rows along the edges, and a line every few cells, so that a cell can be read
                              off the picture. At --scale 2 or more every cell of 16 pixels has its number.
             --collision      Draw the collision shapes over the art, in a color per type, with a key below the picture. They come from the
-                             shapes on the .tsx's tiles, as in the game, and from every tile layer, hidden ones too. A type counts if its
-                             name ends in Collision or any of its tiles has a shape.
+                             shapes on the .tsx's tiles, as in the game, and from every tile layer, hidden ones too. A type counts if any
+                             of its tiles has a shape; --type adds one without shapes.
             --outline        Draw only the outlines of the collision, so that the art's colors stay visible.
             --type <type>    Also draw tiles of this type, such as Ladder or Water, as collision. Repeat for more. The output names the
                              types that the map has and that are not drawn.
@@ -106,8 +105,7 @@ static class Help
             "tmxcli set <in.tmx> <out.tmx> --layer <name> (--at x,y | --box x,y,w,h) (--tile <tileset>:<id> | --type <type> | --clear) [--flip HVD]",
             $$"""
             --tile   Paint this tile.
-            --type   Paint the tile that has this type. If several have it, it is the only one that the map uses already; if that isn't
-                     one either, the command fails and lists them; pass one with --tile.
+            --type   Paint the tile that has this type. If several have it, the command fails and lists them; pass one with --tile.
             --clear  Empty the cells.
             --flip   Any of the letters H, V, D. Without it the tile is painted unflipped.
             {{Tiles}}
@@ -185,7 +183,7 @@ static class Help
             --layer <name>       Repeat for more. Each is written to the layer of the same name.
             --all-layers         Every tile layer of the map the box is read from, hidden ones such as GameplayLayer included. The
                                  command fails if <in.tmx> lacks one of the layers.
-            --objects            Copy the objects in the box too. Copies get new ids and no name. Not with --mirror.
+            --objects            Copy the objects in the box too. Copies get new ids and keep their names. Not with --mirror.
             --to-layer <name>    Layer to write instead. Only with a single --layer.
             --map-layer <from>=<to>
                                  Write layer <from> to layer <to>. One * in both stands for the same text: "Boots_*=Helmets_*" writes
@@ -257,7 +255,7 @@ static class Help
             "tmxcli object <in.tmx> <out.tmx> (--add <shape> --group <name> | --copy <id> | --set <id> | --remove <id>) [--cell x,y | --at x,y] [options]",
             $$"""
             --add <shape>   tile, rectangle, point, polygon or polyline. Needs a place, --tile for a tile, and --points for the last two.
-            --copy <id>     Add another object like this one, such as one more enemy, at a new place. It has no name unless --name gives one,
+            --copy <id>     Add another object like this one, such as one more enemy, at a new place. It keeps the name unless --name gives another,
                             and goes in the same group unless --group names another. The other options change the copy.
             --set <id>      Change what the options say. "tmxcli objects" shows the ids.
             Options:
@@ -269,8 +267,7 @@ static class Help
             --points "x,y x,y ..."        Relative to --at.
             --name <text>, --type <text>  "" clears it.
             {{Property}}
-            A name that another object in the map has is refused, in any object group: the game would crash when it loads the map.
-            Objects without a name are fine.
+            If another object in the map has the name too, the output says so.
             Add, remove and change object groups with "tmxcli layer".
             {{Output}}
             """,

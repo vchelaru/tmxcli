@@ -138,10 +138,6 @@ static class RenderCommand
         var (x, y) = ((int)Math.Floor(item.X / map.TileWidth), (int)Math.Floor(item.Y / map.TileHeight));
         var line = $"  {number} {Text.Quote(item.Name)} {item.Type[(item.Type.LastIndexOf('\\') + 1)..]} {x},{y}";
         if (!canvas.DrawMarker(number, item.X, item.Y)) line += " outside the picture";
-        if (x < 0 || y < 0 || x >= map.Width || y >= map.Height) return line;
-        var solid = map.Layers.Where(l => l.Name.Equals("GameplayLayer", StringComparison.OrdinalIgnoreCase))
-            .Select(l => l.Gids[y * map.Width + x]).Where(gid => gid != 0).Select(map.TypeOf)
-            .FirstOrDefault(type => type?.EndsWith("SolidCollision", StringComparison.Ordinal) == true);
-        return solid == null ? line : $"{line} ON {solid}";
+        return line;
     }
 }

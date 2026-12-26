@@ -24,7 +24,7 @@ static class CopyCommand
         var objects = source.Objects.Where(o => o.IsIn(source, box)).ToArray();
         if (!args.Has("objects")) return output + (objects.Length == 0 ? "" : $"\nobjects in the box were not copied: {string.Join(", ", objects.Select(o => o.Id))}; --objects takes them along");
         if (mirror != default) throw new CliError("--objects doesn't work with --mirror");
-        return output + $"\n{DescribeCopies(editor.CopyObjects(source, objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight))}";
+        return output + $"\n{DescribeCopies(editor.CopyObjects(source, objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight))}{ObjectNames.Note(map, objects.Select(ObjectNames.Of))}";
 
         (string, int) Copy(Layer from, Layer to)
         {

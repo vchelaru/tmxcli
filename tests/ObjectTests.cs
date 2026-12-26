@@ -65,9 +65,9 @@ public class ObjectTests
     public void CopiesAnObjectWithAllItHasButItsName()
     {
         const string enemy = "  <object id=\"3\" name=\"Bob\" gid=\"2147483650\" x=\"0\" y=\"2\" width=\"2\" height=\"2\">\r\n   <properties>\r\n    <property name=\"Hp\" type=\"int\" value=\"5\"/>\r\n   </properties>\r\n  </object>\r\n";
-        var copy = enemy.Replace("id=\"3\" name=\"Bob\"", "id=\"6\"").Replace("x=\"0\" y=\"2\"", "x=\"4\" y=\"4\"");
+        var copy = enemy.Replace("id=\"3\" name=\"Bob\"", "id=\"6\" name=\"Bob\"").Replace("x=\"0\" y=\"2\"", "x=\"4\" y=\"4\"");
         Assert.Equal(Map(enemy + Rectangle + copy, "7"), Edit(Map(enemy + Rectangle), "--copy", "3", "--cell", "2,1"));
-        Assert.Equal(Map(enemy + copy.Replace("id=\"6\"", "id=\"6\" name=\"Al\"").Replace("\"5\"", "\"9\""), "7"), Edit(Map(enemy), "--copy", "3", "--cell", "2,1", "--name", "Al", "--prop", "Hp=9"));
+        Assert.Equal(Map(enemy + copy.Replace("Bob", "Al").Replace("\"5\"", "\"9\""), "7"), Edit(Map(enemy), "--copy", "3", "--cell", "2,1", "--name", "Al", "--prop", "Hp=9"));
         var two = Map(enemy).Replace("</map>", " <objectgroup id=\"2\" name=\"H\"/>\r\n</map>");
         Assert.EndsWith($" <objectgroup id=\"2\" name=\"H\">\r\n{copy} </objectgroup>\r\n</map>\r\n", Edit(two, "--copy", "3", "--cell", "2,1", "--group", "H"));
     }

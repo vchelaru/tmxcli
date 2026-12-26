@@ -35,7 +35,6 @@ record EditCommand(string Name, string WithValue, string Switches, Func<TmxMap, 
         if (renumbered != "") output += $"\na tileset had grown into the next one's numbers, so the map was {renumbered}";
         var edited = new TmxMap(outputFile, editor.Apply());
         new MapEditor(edited).CheckTilesets(original.File);
-        ObjectNames.Check(original, edited);
         return (edited, output);
     }
 }
