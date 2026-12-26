@@ -19,8 +19,9 @@ static class ObjectCommand
         if (verb == "set" && fields.Length == 0) throw new CliError("--set needs something to change, such as --at");
 
         int id;
+        var name = args.Get("name") ?? "";
         if (verb == "add") id = Add(editor, map, args);
-        else if (verb == "copy") id = Copy(editor, map, args);
+        else if (verb == "copy") (id, name) = Copy(editor, map, args);
         else
         {
             var o = map.FindObject(args.Get(verb)!);
@@ -28,7 +29,7 @@ static class ObjectCommand
             if (verb == "remove") editor.RemoveChildren(o.Group, [o.Element]);
             else Set(editor, map, o, args);
         }
-        return $"{verb} object {id}: {(editor.HasEdits ? "done" : "already so, nothing changed")}";
+        return $"{verb} object {id}: {(editor.HasEdits ? "done" : "already so, nothing changed")}{ObjectNames.Note(map, name, id)}";
     }
 
     static int Add(MapEditor editor, TmxMap map, Arguments args)
@@ -68,7 +69,7 @@ static class ObjectCommand
         }
     }
 
-    static int Copy(MapEditor editor, TmxMap map, Arguments args)
+    static (int Id, string Name) Copy(MapEditor editor, TmxMap map, Arguments args)
     {
         var original = map.FindObject(args.Get("copy")!);
         if (!args.Has("at") && !args.Has("cell")) throw new CliError("--copy needs a place: --cell x,y or --at x,y");
@@ -79,7 +80,7 @@ static class ObjectCommand
         var changing = new MapEditor(copied);
         Set(changing, copied, copied.FindObject($"{id}"), args);
         editor.Replace(0, map.Source.Length, changing.Apply());
-        return id;
+        return (id, args.Get("name") ?? ObjectNames.Of(original));
     }
 
     /// <summary>Where --at or --cell puts an object, or null without either. A tile object's place is its bottom left corner.</summary>

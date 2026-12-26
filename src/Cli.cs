@@ -13,9 +13,7 @@ static class Cli
         ["set"] = SetCommand.Command.Run,
         ["replace"] = ReplaceCommand.Command.Run,
         ["paint"] = PaintCommand.Command.Run,
-        ["block"] = BlockCommands.Block.Run,
-        ["cut"] = BlockCommands.Cut.Run,
-        ["move"] = BlockCommands.Move.Run,
+        ["move"] = MoveCommand.Command.Run,
         ["copy"] = CopyCommand.Command.Run,
         ["layer"] = LayerCommand.Command.Run,
         ["insert"] = InsertCommand.Command.Run,
@@ -31,7 +29,6 @@ static class Cli
         ["tile"] = TileCommand.Run,
         ["terrain"] = TerrainCommand.Run,
         ["diff"] = DiffCommand.Run,
-        ["check"] = CheckCommand.Run,
     };
 
     /// <summary>Runs one command and returns what it prints.</summary>

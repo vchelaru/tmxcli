@@ -53,9 +53,6 @@ class TerrainField(int width, int height, bool[] ground, uint[] slopes, TerrainT
         return new(role, tiles.HasUnder(above) ? above : 0);
     }
 
-    /// <summary>What is in the eight cells around one, as a number for each kind of cell.</summary>
-    public int[] Around(int cell) => [.. Enumerable.Range(0, 8).Select(d => Next(cell, d) is not { } next ? -1 : !ground[next] ? -2 : slopes[next] != 0 ? -3 : NeedAt(next).Role is var role ? (int)role.Open + (role.Inner << 4) : 0)];
-
     /// <summary>The sides of a slope, as directions of the wangid, where its ground should go on but doesn't.</summary>
     public IEnumerable<int> LooseSides(int cell) => SlopeAt(cell) is { } slope ? new[] { 0, 2, 4, 6 }.Where(d => slope.Touches[d] && Next(cell, d) is { } next && !GoesOn(cell, next)) : [];
 }

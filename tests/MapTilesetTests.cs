@@ -68,6 +68,22 @@ public class MapTilesetTests
     }
 
     [Fact]
+    public void ACopyOfATilesetBesideAnotherMapIsTheSameTileset()
+    {
+        var folder = Directory.CreateDirectory(NewSmallPath(".dir")).FullName;
+        var tsx = Write(Bytes(SmallTileset), ".tsx");
+        string MapOf(string cells) => MapXml(CsvLayerXml("A", cells), "").Replace("height=\"2\" nextlayerid=\"4\">", $"height=\"2\" nextlayerid=\"4\">\r\n <tileset firstgid=\"1\" source=\"{Path.GetFileName(tsx)}\"/>");
+        var (target, output, source) = (Write(MapOf("0,0,0,\r\n0,0,0")), NewSmallPath(), Path.Combine(folder, "other.tmx"));
+        File.WriteAllText(source, MapOf("2,0,0,\r\n0,0,0"));
+        var copy = Path.Combine(folder, Path.GetFileName(tsx));
+        File.Copy(tsx, copy);
+        Cli.Run("copy", target, output, "--layer", "A", "--from", source, "--box", "0,0,1,1", "--to", "0,1");
+        Assert.Contains("\n0,0,0,\r\n2,0,0\r\n", Bytes(output));
+        File.AppendAllText(copy, "<!-- changed -->");
+        Assert.Contains("another file with other content", ErrorOfAnyKind("copy", target, output, "--layer", "A", "--from", source, "--box", "0,0,1,1", "--to", "0,1"));
+    }
+
+    [Fact]
     public void TilesetsOfOldTiledVersionsHaveNoCounts()
     {
         const string old = " <tileset firstgid=\"1\" name=\"old\" tilewidth=\"2\" tileheight=\"2\">\r\n  <image source=\"art.png\"{0}/>\r\n </tileset>\r\n";

@@ -71,7 +71,7 @@ class MapEditor(TmxMap map) : TextEditor(map.Source, map.Element)
         return id;
     }
 
-    /// <summary>Adds copies of objects, which can be from another map, moved by pixels. They get new ids and no name, since a name can be used once.</summary>
+    /// <summary>Adds copies of objects, which can be from another map, moved by pixels. They get new ids.</summary>
     /// <param name="group">The group they go in, or null for the one of the same name.</param>
     /// <returns>The new ids.</returns>
     public int[] CopyObjects(TmxMap source, MapObject[] objects, double x, double y, XmlElement? group = null)
@@ -89,7 +89,6 @@ class MapEditor(TmxMap map) : TextEditor(map.Source, map.Element)
             var element = XmlElement.Parse(text, source.File);
             var copy = new TextEditor(text, element);
             copy.SetAttribute(element, "id", $"{id}", ObjectOrder);
-            copy.SetOrRemoveAttribute(element, "name", null, ObjectOrder);
             if (x != 0) copy.SetAttribute(element, "x", Moved(o.X, x), ObjectOrder);
             if (y != 0) copy.SetAttribute(element, "y", Moved(o.Y, y), ObjectOrder);
             if (source != map && element["gid"] is { } gid) copy.SetAttribute(element, "gid", $"{map.Convert(source, uint.Parse(gid))}", ObjectOrder);

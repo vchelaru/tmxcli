@@ -1,28 +1,30 @@
 namespace TmxCli;
 
-/// <summary>
-/// Finds objects that share a name. FlatRedBall crashes on them while it loads the map, without saying which: LayeredTileMap puts
-/// the named objects of all object groups in one dictionary by name, and tile objects in another.
-/// </summary>
+/// <summary>Tells which objects of a map share a name. Tiled allows that.</summary>
 static class ObjectNames
 {
-    public static IEnumerable<MapObject[]> Duplicates(TmxMap map) => map.Objects.Where(o => NameOf(o) != "").GroupBy(KeyOf).Where(g => g.Count() > 1).Select(g => g.ToArray());
+    public static string Of(MapObject o) => o.Element["name"] ?? "";
+
+    public static IEnumerable<MapObject[]> Shared(TmxMap map) => map.Objects.Where(o => Of(o) != "").GroupBy(Of).Where(g => g.Count() > 1).Select(g => g.ToArray());
 
     /// <summary>"Door" on object 3 in Doors, object 9 in "Other Doors".</summary>
-    public static string Describe(MapObject[] objects) =>
-        $"{Text.Quote(NameOf(objects[0]))} on {string.Join(", ", objects.Select(o => $"object {o.Id} in {Text.Quote(o.Group["name"] ?? "")}"))}";
+    public static string Describe(MapObject[] objects) => Describe(objects.Select(o => (o, o.Id)));
 
-    /// <summary>Refuses an edit that gives an object a name another one has. Duplicates that were there before are let through.</summary>
-    public static void Check(TmxMap before, TmxMap after)
+    static string Describe(IEnumerable<(MapObject Object, int Id)> objects) =>
+        $"{Text.Quote(Of(objects.First().Object))} on {string.Join(", ", objects.Select(o => $"object {o.Id} in {Text.Quote(o.Object.Group["name"] ?? "")}"))}";
+
+    /// <summary>What to print after an object got a name that others in the map have already, or nothing.</summary>
+    public static string Note(TmxMap map, string name, int id) => Note([Having(map, name).Where(o => o.Id != id)]);
+
+    /// <summary>The same for copies of objects, whose names can also be those of other copies.</summary>
+    public static string Note(TmxMap map, MapObject[] originals, int[] copies) =>
+        Note(originals.Zip(copies).GroupBy(c => Of(c.First)).Where(g => g.Key != "").Select(g => Having(map, g.Key).Concat(g.Count() > 1 ? g : [])));
+
+    static IEnumerable<(MapObject Object, int Id)> Having(TmxMap map, string name) => map.Objects.Where(o => name != "" && Of(o) == name).Select(o => (o, o.Id));
+
+    static string Note(IEnumerable<IEnumerable<(MapObject Object, int Id)>> others)
     {
-        foreach (var objects in Duplicates(after))
-            if (objects.Length > before.Objects.Count(o => KeyOf(o) == KeyOf(objects[0])))
-                throw new CliError($"two objects would share a name, which crashes the game when it loads the map: {Describe(objects)}. Use another name");
+        var shared = others.Where(o => o.Any()).Select(Describe).ToArray();
+        return shared.Length == 0 ? "" : $"\nnames that other objects have too: {string.Join("; ", shared)}";
     }
-
-    static (string Name, bool IsTile) KeyOf(MapObject o) => (NameOf(o), o.Shape == "tile");
-
-    /// <summary>An object without a name goes by its "name" property.</summary>
-    static string NameOf(MapObject o) => o.Element["name"] is { Length: > 0 } name ? name
-        : Properties.Of(o.Element).FirstOrDefault(p => "name".Equals(p["name"], StringComparison.OrdinalIgnoreCase))?["value"] ?? "";
 }

@@ -7,7 +7,7 @@ static class CopyCommand
     static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
         var source = args.Get("from") is { } from ? ReadSource(map, from) : map;
-        if (!args.Has("layer") && !args.Has("all-layers") && !args.Has("map-layer")) return CopyThing(map, source, args, editor);
+        if (!args.Has("layer") && !args.Has("all-layers") && !args.Has("map-layer")) throw new CliError("say which layers to copy: --layer <name>, --all-layers or --map-layer <from>=<to>");
         var renames = args.GetAll("map-layer")?.Select(Rename.Parse).ToArray() ?? [];
         // --map-layer alone also picks the layers.
         var layers = renames.Length > 0 && !args.Has("layer") && !args.Has("all-layers") ? source.Layers.Where(l => renames.Any(r => r.From.Matches(l.Name))).ToArray()
@@ -21,10 +21,11 @@ static class CopyCommand
         new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(map);
 
         var output = MapEditor.Changes(layers.Zip(targets, Copy));
-        var objects = source.Objects.Where(o => o.IsOn(source, box) && o.Bounds.Bottom > box.Top * source.TileHeight).ToArray();
+        var objects = source.Objects.Where(o => o.IsIn(source, box)).ToArray();
         if (!args.Has("objects")) return output + (objects.Length == 0 ? "" : $"\nobjects in the box were not copied: {string.Join(", ", objects.Select(o => o.Id))}; --objects takes them along");
         if (mirror != default) throw new CliError("--objects doesn't work with --mirror");
-        return output + $"\n{DescribeCopies(editor.CopyObjects(source, objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight))}";
+        var copies = editor.CopyObjects(source, objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight);
+        return output + $"\n{DescribeCopies(copies)}{ObjectNames.Note(map, objects, copies)}";
 
         (string, int) Copy(Layer from, Layer to)
         {
@@ -37,22 +38,6 @@ static class CopyCommand
                 }
             return ($"{(from.Name == to.Name ? "" : $"{Text.Quote(from.Name)} -> ")}{Text.Quote(to.Name)}", editor.SetCells(to, gids));
         }
-    }
-
-    /// <summary>Copies what stands in the box, on whichever layers, without the ground.</summary>
-    static string CopyThing(TmxMap map, TmxMap source, Arguments args, MapEditor editor)
-    {
-        if (new[] { "to-layer", "mirror", "objects" }.FirstOrDefault(args.Has) is { } option) throw new CliError($"--{option} needs --layer <name> or --all-layers; without those, the thing in the box is copied with its objects");
-        var box = CellBox.Parse(source, args.Require("box"));
-        var (toX, toY) = CellBox.ParsePair(args.Require("to"));
-        new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(map);
-        var thing = new Thing(source, box, null, [], refuse: true);
-        if (thing.IsEmpty) throw thing.Nothing("copy", toX, toY);
-        var cells = new Dictionary<string, uint[]>();
-        var notes = thing.Put(map, name => cells.TryGetValue(name, out var gids) ? gids : cells[name] = [.. map.FindLayer(name).Gids], toX, toY);
-        string[] output = [.. thing.Describe("copy", toX, toY), .. notes];
-        var copies = editor.CopyObjects(source, thing.Objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight);
-        return string.Join("\n", [editor.SetCells(cells), .. copies.Length > 0 ? [DescribeCopies(copies)] : Array.Empty<string>(), .. output]);
     }
 
     static string DescribeCopies(int[] ids) => ids.Length == 0 ? "no objects in the box" : $"new objects: {string.Join(", ", ids)}";

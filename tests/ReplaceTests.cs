@@ -36,20 +36,4 @@ public class ReplaceTests : LetterMaps
     [Fact]
     public void RefusesATileThatIsntThere() =>
         Assert.Contains($"{Land}:10 isn't in Deco", Error("replace", map, $"--tile {Land}:10={Land}:1 --layer Deco"));
-
-    [Fact]
-    public void SetTakesTheOnlyTileOfATypeThatTheMapUses()
-    {
-        var map = SmallMap("L", 1, 0, 0, 0, 0, 0);
-        var text = Bytes(map);
-        var set = Path.GetFileNameWithoutExtension(Write("""
-            <tileset name="x" tilewidth="2" tileheight="2" tilecount="4" columns="2"><image source="art.png" width="4" height="4"/>
-            <tile id="0" type="Solid"/><tile id="1" type="Solid"/><tile id="2" type="Rare"/><tile id="3" type="Rare"/></tileset>
-            """, ".tsx"));
-        File.WriteAllText(map, text.Replace("one.tsx", $"{set}.tsx"));
-        var changed = NewSmallPath();
-        Assert.Contains($"with {set}:0, the only one of the 2 tiles with type Solid that this map uses (1 times before)", Cli.Run("set", map, changed, "--layer", "L", "--at", "2,1", "--type", "Solid"));
-        Assert.Equal([1, 0, 0, 0, 0, 1], Gids(changed, "L"));
-        Assert.Contains("2 tiles have type Rare; pass one with --tile", Assert.Throws<CliError>(() => Cli.Run("set", map, changed, "--layer", "L", "--at", "2,1", "--type", "Rare")).Message);
-    }
 }

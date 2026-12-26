@@ -42,21 +42,7 @@ static class TileCommand
                 return result;
             }
             if (args.Get("shape") is not { } shape) return [];
-            if (shape == "none") return ids.ToDictionary(id => id, _ => (TileShape?)null);
-            if (shape != "auto") return ids.ToDictionary(id => id, _ => (TileShape?)TileShape.Named(shape, width, height));
-
-            var art = new TilesetArt(file);
-            var suggested = new Dictionary<uint, TileShape?>();
-            foreach (var id in ids)
-            {
-                var (fit, match) = TileShape.Suggest(art, id);
-                if (fit == null) { notes.Add($"{id} empty, left as it was"); continue; }
-                if (match < TileShape.Fits) { notes.Add($"{id} NO SUGGESTION: the closest simple shape, {fit.Describe(width, height)}, matches only {match * 100:0}% of the art; left as it was"); continue; }
-                suggested[id] = fit;
-                notes.Add($"{id} {fit.Describe(width, height)}{(match < TileShape.Sure ? " CHECK" : "")} ({match * 100:0}% of the art)");
-            }
-            notes.Insert(0, "The shapes are suggestions from the visible pixels, which can't tell a slope drawn in front of more ground. Look at \"tmxcli tileset --picture\" and correct one with --shape or --polygon");
-            return suggested;
+            return ids.ToDictionary(id => id, _ => shape == "none" ? null : TileShape.Named(shape, width, height));
         }
 
         void Change(XmlElement tile)

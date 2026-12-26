@@ -18,7 +18,7 @@ static class NewTilesetCommand
         var picture = TilesetArt.Read(image);
         var (columns, rows) = TilesetLayout.Of(picture.Width, picture.Height, width, height, margin, spacing);
         if (columns < 1 || rows < 1) throw new CliError($"{image} is {picture.Width}x{picture.Height}, too small for one tile");
-        var notes = SheetGrid.Check(picture, width, height, margin, spacing).ToList();
+        var notes = new List<string>();
         var (restX, restY) = (picture.Width - margin + spacing - columns * (width + spacing), picture.Height - margin + spacing - rows * (height + spacing));
         if (restX + restY > 0) notes.Add($"The image has {restX} pixels at the right and {restY} at the bottom that are no whole tile and aren't used");
 

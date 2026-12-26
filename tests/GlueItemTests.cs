@@ -27,17 +27,6 @@ public class GlueItemTests
     }
 
     [Fact]
-    public void FlagsItemsOnSolidCells()
-    {
-        // In StandardTileset, tile 0 is SolidCollision. The sample maps' tilesets resolve only from its own folder.
-        var level = Level("FieldMap");
-        var map = NewPath(level);
-        Cli.Run("set", level, map, "--layer", "GameplayLayer", "--box", "30,20,2,1", "--clear");
-        Cli.Run("set", map, map, "--layer", "GameplayLayer", "--at", "30,20", "--tile", "StandardTileset:0");
-        Assert.Equal(["  1 Solid Box 30,20 ON SolidCollision", "  2 Open Box 31,20"], Legend(map, Screen(Item("Solid", 488, -328), Item("Open", 504, -328))));
-    }
-
-    [Fact]
     public void DrawsTheNumberAtThePosition()
     {
         var level = Level("FieldMap");

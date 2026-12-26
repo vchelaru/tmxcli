@@ -6,6 +6,16 @@ record struct CellBox(int Left, int Top, int Right, int Bottom)
     public readonly int Width => Right - Left;
     public readonly int Height => Bottom - Top;
 
+    /// <summary>The cells in it, row by row.</summary>
+    public readonly IEnumerable<(int X, int Y)> Cells
+    {
+        get
+        {
+            var (left, top, width, height) = (Left, Top, Width, Height);
+            return from y in Enumerable.Range(top, height) from x in Enumerable.Range(left, width) select (x, y);
+        }
+    }
+
     /// <summary>"x,y,w,h", as the --box option takes it.</summary>
     public override readonly string ToString() => $"{Left},{Top},{Width},{Height}";
 
@@ -37,14 +47,33 @@ record struct CellBox(int Left, int Top, int Right, int Bottom)
     }
 }
 
+/// <summary>The sides of a cell or a shape.</summary>
+[Flags]
+enum Sides { None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8 }
+
 /// <summary>Prints lists of cell indexes.</summary>
 static class CellList
 {
+    /// <summary>A layer's cells moved onto a map of another size. What falls outside of it is gone, and the rest of it is empty.</summary>
+    public static uint[] Resized(uint[] gids, int oldWidth, int width, int height, int offsetX, int offsetY)
+    {
+        var resized = new uint[width * height];
+        for (var i = 0; i < gids.Length; i++)
+            if ((i % oldWidth + offsetX, i / oldWidth + offsetY) is var (x, y) && x >= 0 && y >= 0 && x < width && y < height) resized[y * width + x] = gids[i];
+        return resized;
+    }
+
     public static CellBox Bounds(int mapWidth, List<int> cells) => new(
         cells.Min(i => i % mapWidth), cells.Min(i => i / mapWidth), cells.Max(i => i % mapWidth) + 1, cells.Max(i => i / mapWidth) + 1);
 
     /// <summary>One line per row: "  12: 3-9,14".</summary>
     public static IEnumerable<string> Lines(int mapWidth, List<int> cells) => cells.GroupBy(i => i / mapWidth).Select(row => $"  {row.Key}: {Runs(row.Select(i => i % mapWidth))}");
+
+    /// <summary>Those lines for cells in any order, indented for the output of an edit.</summary>
+    public static string Rows(TmxMap map, IEnumerable<int> cells) => string.Join("\n", Lines(map.Width, [.. cells.Distinct().Order()]).Select(l => "  " + l));
+
+    /// <summary>"replaced 3 cells of other tiles: Trees:4 x2, Trees:5 x1".</summary>
+    public static string Replaced(TmxMap map, uint[] gids) => $"replaced {gids.Length} cells of other tiles: {string.Join(", ", gids.GroupBy(g => g).OrderByDescending(g => g.Count()).Select(g => $"{map.TileName(g.Key)} x{g.Count()}"))}";
 
     /// <summary>"3-9,14".</summary>
     public static string Runs(IEnumerable<int> numbers)

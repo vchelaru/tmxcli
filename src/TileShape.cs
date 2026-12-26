@@ -18,7 +18,7 @@ class TileShape
         "bottom-half" => Rectangle(0, height / 2.0, width, height / 2.0),
         "left-half" => Rectangle(0, 0, width / 2.0, height),
         "right-half" => Rectangle(width / 2.0, 0, width / 2.0, height),
-        _ => throw new CliError($"--shape takes {string.Join(", ", Names)}, auto or none: {name}. Give another shape's corners with --polygon"),
+        _ => throw new CliError($"--shape takes {string.Join(", ", Names)} or none: {name}. Give another shape's corners with --polygon"),
     };
 
     /// <param name="flips">The flips of the cell it is in, which are applied to the points.</param>
@@ -48,7 +48,7 @@ class TileShape
         var points = MapObject.ParsePoints(text);
         if (points.Length < 3) throw new CliError($"--polygon needs three corners or more, as \"0,16 16,0 16,16\": {text}");
         var turns = points.Select((p, i) => Turn(p, points[(i + 1) % points.Length], points[(i + 2) % points.Length])).Where(t => t != 0).Select(Math.Sign).Distinct().ToArray();
-        return turns.Length == 1 ? points : throw new CliError($"--polygon must be convex, since games collide with convex shapes only; give a simpler one: {text}");
+        return turns.Length == 1 ? points : throw new CliError($"--polygon must be convex: {text}");
     }
 
     /// <summary>The part of a polygon that is in a box, measured from the box's corner; null when nothing is.</summary>
@@ -113,53 +113,5 @@ class TileShape
             ? $"<object id=\"1\" x=\"{Num.Format(left)}\" y=\"{Num.Format(top)}\" width=\"{Num.Format(right - left)}\" height=\"{Num.Format(bottom - top)}\"{editor.SelfClose}"
             : $"<object id=\"1\" x=\"0\" y=\"0\">{editor.Deeper(inner)}<polygon points=\"{PointList}\"{editor.SelfClose}{inner}</object>";
         return $"<objectgroup draworder=\"index\" id=\"2\">{inner}{content}{lead}</objectgroup>";
-    }
-
-    /// <summary>How well a suggested shape has to match the art: below this none is suggested, and below <see cref="Sure"/> it is marked.</summary>
-    public const double Fits = 0.85, Sure = 0.95;
-
-    /// <summary>A suggested cut keeps and takes away at least this much of the tile. Less is a rough edge or a decoration, and a level or upright one needs more.</summary>
-    const double MinPart = 0.1, MinHalf = 0.2;
-
-    /// <summary>The shape that covers a tile's visible pixels best: the whole tile, or the part on one side of a straight line.</summary>
-    /// <returns>The shape, null when the tile is empty, and the share of pixels it gets right.</returns>
-    public static (TileShape? Shape, double Match) Suggest(TilesetArt art, uint id)
-    {
-        var (width, height) = (art.TileWidth, art.TileHeight);
-        var visible = new bool[width * height];
-        for (var i = 0; i < visible.Length; i++) visible[i] = art.IsVisible(id, i % width, i / width);
-        double area = visible.Length;
-        var missing = visible.Count(v => !v);
-        if (missing == visible.Length) return (null, 1);
-
-        // A slope or a level goes from one side to the opposite one, so a rounded corner isn't taken for a slope. The ends are an eighth of a side apart.
-        var steps = Enumerable.Range(0, 9).ToArray();
-        var lines = (from i in steps from j in steps select ((0.0, height * i / 8.0), ((double)width, height * j / 8.0)))
-            .Concat(from i in steps from j in steps select ((width * i / 8.0, 0.0), (width * j / 8.0, (double)height)));
-        var (best, wrong, cost) = (default(((double X, double Y) From, (double X, double Y) To)?), 0, double.MaxValue);
-        foreach (var line in lines)
-            foreach (var (from, to) in new[] { line, (line.Item2, line.Item1) })
-            {
-                var (kept, min) = (Kept(from, to), area * (from.Item1 == to.Item1 || from.Item2 == to.Item2 ? MinHalf : MinPart));
-                if (kept < min || kept > area - min) continue;
-                // Pixels fit a few lines about equally well. The one that ends on a quarter is the likelier one, and meets the next tile's.
-                var extra = new[] { from, to }.Count(p => p.Item1 * 4 % width != 0 || p.Item2 * 4 % height != 0) * 0.03 * area;
-                var errors = 0;
-                for (var i = 0; i < visible.Length && errors + extra < cost; i++)
-                    if (visible[i] != (Turn(from, to, (i % width + 0.5, i / width + 0.5)) > 0)) errors++;
-                if (errors + extra < cost) (best, wrong, cost) = ((from, to), errors, errors + extra);
-            }
-
-        // Rough edges are part of a full tile: a cut has to explain most of the empty pixels.
-        if (best is not var (a, b) || wrong > missing / 3.0) return (Rectangle(0, 0, width, height), 1 - missing / area);
-        return (Cut(a, b), 1 - wrong / area);
-
-        TileShape? Cut((double X, double Y) a, (double X, double Y) b) => Clean(TileShape.Cut([(0, 0), (width, 0), (width, height), (0, height)], a.Y - b.Y, b.X - a.X, (b.Y - a.Y) * a.X - (b.X - a.X) * a.Y));
-
-        double Kept((double X, double Y) a, (double X, double Y) b)
-        {
-            var p = Cut(a, b)?.Points ?? [];
-            return Math.Abs(p.Select((q, i) => q.X * p[(i + 1) % p.Length].Y - p[(i + 1) % p.Length].X * q.Y).Sum()) / 2;
-        }
     }
 }
