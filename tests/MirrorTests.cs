@@ -273,4 +273,54 @@ public class MirrorTests : LetterMaps
         Edit("paint", map, "--like 0,0,5,5 --layer Art --box 7,1,3,3");
         Assert.Equal(".........../.abc...abc./.def...def./.ghi...ghi./...........", Rows(edited, "Art"));
     }
+
+    /// <summary>A map in a project of its own, whose tileset gives the letter u a collision shape that the tool doesn't read.</summary>
+    static string WithOddShape(string map, string tileset, string shape, string engine)
+    {
+        var folder = Directory.CreateTempSubdirectory("tmxcli-odd-").FullName;
+        File.WriteAllText(Path.Combine(folder, "Game.csproj"), $"<Project><ItemGroup><PackageReference Include=\"{engine}\" /></ItemGroup></Project>");
+        var content = Directory.CreateDirectory(Path.Combine(folder, "Content")).FullName;
+        var tile = $"<tile id=\"{Id('u')}\" type=\"Coin\"><objectgroup><object id=\"1\" x=\"0\" y=\"0\" width=\"2\" height=\"2\"{shape}</object></objectgroup></tile>";
+        File.WriteAllText(Path.Combine(content, tileset + ".tsx"), new Regex("(?=<wangsets>|</tileset>)").Replace(Bytes(FileOf(tileset)), tile, 1));
+        File.WriteAllText(Path.Combine(content, "Map.tmx"), Bytes(map));
+        return Path.Combine(content, "Map.tmx");
+    }
+
+    [Theory]
+    [InlineData("><ellipse/>", "FlatRedBallDesktopGL")]
+    [InlineData(" rotation=\"45\">", "FlatRedBall2.MonoGame")]
+    public void AShapeThatIsNotSupportedDoesNotStopPainting(string shape, string engine)
+    {
+        // With a stored terrain.
+        var set = Tileset("a=top-left b=top c=top-right d=left e=fill f=right g=bottom-left h=bottom i=bottom-right");
+        var stored = WithOddShape(MapWith(set, ("Art", Empty(5, 5)), ("Coins", "...../u..../...../...../....u")), set, shape, engine);
+        Cli.Run("paint", stored, stored, "--terrain", "Dirt", "--box", "1,1,3,3", "--to-layer", "Art");
+        Assert.Equal("...../.abc./.def./.ghi./.....", Rows(stored, "Art"));
+
+        // With an example. The coin is below one of the cells, which isn't in the open then.
+        var map = Map(("Art", "............../.abbc........./.deef........./.deef........./kkkkkkkkkkkkkk"), ("Coins", "............../............../............../........u...../.............."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........./XXXXXXXXXXXXXX"));
+        AddMirrored(map, isSolid: true);
+        map = WithOddShape(map, Land, shape, engine);
+        Assert.Contains("/.deef..aVe", Paint(map, "--like 0,0,6,4 --at 7,1 --draw ####|####|..## --layer Art"));
+        // Such a tile in the example's box is no slope.
+        map = WithOddShape(Map(("Art", "......../.abc..../.def..../.ghi..../........"), ("Coins", "......../......../..u...../......../........")), Land, shape, engine);
+        Edit("paint", map, "--like 0,0,5,5 --layer Art --box 5,1,3,3");
+        Assert.Contains("def", Rows(edited, "Art"));
+    }
+
+    [Theory]
+    [InlineData("><ellipse/>")]
+    [InlineData(" rotation=\"45\">")]
+    public void AShapeThatIsNotSupportedDoesNotStopTheTilesetCommands(string shape)
+    {
+        var set = Path.Combine(Path.GetDirectoryName(WithOddShape(MapWith(Land, ("Art", ".")), Land, shape, "FlatRedBall2.MonoGame"))!, Land + ".tsx");
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(set)!, "art.png"), File.ReadAllBytes(Png(4, 64, (x, y) => 0x008000ff)));
+        Cli.Run("tile", set, set, "--id", $"{Id('w')}", "--polygon", "0,2 2,0 2,2");
+        Cli.Run("terrain", set, set, "--name", "Dirt", "--role", ToIds("w=slope"), "--role", ToIds("e=fill"), "--role", ToIds("u=top"));
+        Cli.Run("terrain", set, set, "--name", "Dirt", "--find-under", "--box", "0,0,2,16", "--fill", $"{Id('e')}");
+        Cli.Run("tileset", set, "--picture", NewSmallPath(".png"), "--outline", "--box", "0,9,2,3");
+        // A slope that got such a shape later has no height to tell the tiles below it.
+        File.WriteAllText(set, Regex.Replace(Bytes(set), $"(<tile id=\"{Id('w')}\"[^>]*>\\s*<objectgroup[^>]*>)[\\s\\S]*?(\\s*</objectgroup>)", $"$1<object id=\"1\" x=\"0\" y=\"0\" width=\"2\" height=\"2\"{shape}</object>$2"));
+        Assert.Contains($"slope {Id('w')} has no plain collision shape", Assert.Throws<CliError>(() => Cli.Run("terrain", set, set, "--name", "Dirt", "--role", ToIds("2/H=under:w"))).Message);
+    }
 }

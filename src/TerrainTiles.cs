@@ -31,7 +31,7 @@ class TerrainTiles
     public ThinTerrain Thin => thin ??= new(map, this);
     ThinTerrain? thin;
     /// <summary>The map as it is before anything is painted, kept for the same reason.</summary>
-    public OpenCells Open => open ??= new(map);
+    OpenCells Open => open ??= new(map);
     OpenCells? open;
 
     /// <summary>The roles and the tiles that have a side in the open, with nothing solid on another layer there either.</summary>
@@ -112,9 +112,11 @@ class TerrainTiles
 
     /// <summary>Mirrored tiles for a role that the example shows with an edge only against other tiles, when they have there the edge that the opposite side has in the open.</summary>
     /// <param name="side">The side, as a direction of the wangid.</param>
-    public IReadOnlyList<TileChoice> InTheOpen(TerrainRole role, int side) => mirrored.GetValueOrDefault(role, []) is var found && found.Count > 0
+    /// <param name="art">The layer to paint on, as it was.</param>
+    /// <param name="beside">The cell at that side. The map's collision is only read when there are such tiles.</param>
+    public IReadOnlyList<TileChoice> InTheOpen(TerrainRole role, int side, uint[] art, int beside) => mirrored.GetValueOrDefault(role, []) is var found && found.Count > 0
         && !flat.GetValueOrDefault(role, []).Any(c => tilesInAir.Contains((c.Gid, side)))
-        && Gid.Mirrored.Any(f => found.Any(c => Gid.FlipsOf(c.Gid) == f) && MirroredSide(side, f) != side && inAir.Contains((role.Flip(f), MirroredSide(side, f)))) ? found : [];
+        && Gid.Mirrored.Any(f => found.Any(c => Gid.FlipsOf(c.Gid) == f) && MirroredSide(side, f) != side && inAir.Contains((role.Flip(f), MirroredSide(side, f)))) && Open.IsOpen(art, beside) ? found : [];
 
     static int MirroredSide(int side, uint flips) => ((flips & Gid.H) != 0, (flips & Gid.V) != 0) switch { (true, true) => (side + 4) % 8, (true, false) => (8 - side) % 8, (false, true) => (12 - side) % 8, _ => side };
 

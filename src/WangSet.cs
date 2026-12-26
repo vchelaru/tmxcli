@@ -206,7 +206,8 @@ class TerrainEditor(TsxFile original, string terrain)
 
     uint[] SlopesOver(int color) => [.. Set(true)!.Slopes.Where(s => Set(true)!.Tiles[s][WangSet.Bottom] == color && color > 1)];
 
-    int[] SolidOf(uint slope) => [.. new SlopeTile(TileShape.Of(File.Tiles[slope])!, File.TileWidth, File.TileHeight).Solid.Select(s => s ? 1 : 0)];
+    int[] SolidOf(uint slope) => [.. new SlopeTile(TileShape.Of(File.Tiles.GetValueOrDefault(slope))
+        ?? throw new CliError($"slope {slope} has no plain collision shape any more, which tells its solid sides; give it one with \"tmxcli tile --id {slope} --polygon\", or take it out with --remove {slope}"), File.TileWidth, File.TileHeight).Solid.Select(s => s ? 1 : 0)];
 
     bool IsMarked(IEnumerable<uint> slopes) => slopes.Any(s => MarkOf(s) != 0);
 
