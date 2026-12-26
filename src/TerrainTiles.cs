@@ -1,7 +1,20 @@
 namespace TmxCli;
 
 /// <param name="Weight">Its probability in the tileset, by which it is picked among tiles that fit equally well.</param>
-record TileChoice(uint Gid, double Weight);
+record TileChoice(uint Gid, double Weight)
+{
+    /// <summary>Picks by weight. The same cell always gets the same tile, whatever else is painted.</summary>
+    public static uint Pick(IReadOnlyList<TileChoice> choices, int x, int y)
+    {
+        var hash = (ulong)x * 0x9E3779B97F4A7C15 ^ (ulong)y * 0xC2B2AE3D27D4EB4F;
+        hash = (hash ^ hash >> 30) * 0xBF58476D1CE4E5B9;
+        hash = (hash ^ hash >> 27) * 0x94D049BB133111EB;
+        var at = ((hash ^ hash >> 31) >> 11) / (double)(1UL << 53) * choices.Sum(c => c.Weight);
+        foreach (var c in choices)
+            if ((at -= c.Weight) < 0) return c.Gid;
+        return choices[0].Gid;
+    }
+}
 
 /// <summary>The tiles of a terrain by what they are for, from the roles stored in the tileset. Tile numbers are those of the map.</summary>
 class TerrainTiles
@@ -75,10 +88,9 @@ class TerrainTiles
 
     static TileShape? ShapeOf(Tileset tileset, uint id) => TileShape.Of(tileset.Details.Element.All("tile").FirstOrDefault(t => t["id"] == $"{id}"));
 
-    /// <summary>The terrain whose roles are stored in one of the map's tilesets.</summary>
-    /// <param name="name">Its name, or tileset:name when several tilesets have one of that name.</param>
-    /// <param name="toLayer">The layer to paint on, which a map with only one doesn't need.</param>
-    public static TerrainTiles Stored(TmxMap map, string name, string? toLayer)
+    /// <summary>The terrain sets with a name, which are one or a terrain's own and that of its slopes.</summary>
+    /// <param name="name">The terrain's name, or tileset:name when several tilesets have one of that name.</param>
+    public static (Tileset Tileset, WangSet[] Sets) Find(TmxMap map, string name)
     {
         var all = map.Tilesets.SelectMany(t => WangSet.AllOf(t.Details.Element, t.Details.File).Select(s => (Tileset: t, Set: s))).ToArray();
         var hits = all.Where(s => s.Set.Terrain == name || $"{s.Tileset.Name}:{s.Set.Terrain}" == name).ToArray();
@@ -86,26 +98,29 @@ class TerrainTiles
             throw new CliError($"{map.File}: no tileset has a terrain named {Text.Quote(name)}. Terrains: {string.Join(", ", all.Select(s => Text.Quote(s.Set.Terrain)).Distinct().DefaultIfEmpty("none"))}. Store one with \"tmxcli terrain\"");
         if (hits.Select(h => h.Tileset).Distinct().ToArray() is { Length: > 1 } several)
             throw new CliError($"several tilesets have a terrain named {Text.Quote(name)}; pass --terrain {string.Join(" or ", several.Select(t => Text.Quote($"{t.Name}:{hits[0].Set.Terrain}")))}");
-        if (hits.FirstOrDefault(h => !h.Set.HasRoles).Set is { } other)
-            throw new CliError($"terrain set {Text.Quote(other.Name)} was made in Tiled with other rules than \"tmxcli terrain\" uses, so its tiles have no roles. Store them under another name with \"tmxcli terrain\"");
+        if (hits.GroupBy(h => h.Set.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
+            throw new CliError($"{Path.GetFileName(hits[0].Tileset.Details.File)} has several terrain sets named {Text.Quote(twice.Key)}; rename one in Tiled first");
+        return (hits[0].Tileset, [.. hits.Select(h => h.Set)]);
+    }
 
-        var tileset = hits[0].Tileset;
-        var terrain = hits[0].Set.Terrain;
-        var file = Path.GetFileName(tileset.Details.File);
-        var layer = toLayer != null ? map.FindLayer(toLayer).Name : map.Layers is [var only] ? only.Name : throw new CliError($"pass --to-layer <name>, the layer to paint on. Layers: {string.Join(", ", map.Layers.Select(l => Text.Quote(l.Name)))}");
-        var result = new TerrainTiles(map, terrain, file, layer);
-        var weights = tileset.Details.Element.All("tile").Where(t => t["probability"] != null).ToDictionary(t => uint.Parse(t["id"]!), t => Num.Parse(t["probability"]!));
+    /// <summary>The tiles of a terrain whose roles are stored.</summary>
+    /// <param name="layer">The layer to paint on.</param>
+    public static TerrainTiles Of(TmxMap map, Tileset tileset, WangSet[] sets, string layer)
+    {
+        var terrain = sets[0].Terrain;
+        var result = new TerrainTiles(map, terrain, Path.GetFileName(tileset.Details.File), layer);
+        var weights = tileset.Weights;
         TileChoice Choice(uint id) => new(map.GidOf(tileset, id), weights.GetValueOrDefault(id, 1));
 
-        foreach (var (id, wangId) in hits.Where(h => !h.Set.IsSlopes).SelectMany(h => h.Set.Tiles))
+        foreach (var (id, wangId) in sets.Where(s => !s.IsSlopes).SelectMany(s => s.Tiles))
         {
             result.members.Add(map.GidOf(tileset, id));
             if (TerrainRole.Of(wangId, 1) is { } role) Add(result.flat, result.stored[map.GidOf(tileset, id)] = role, Choice(id));
         }
         // As in Tiled, a mirrored tile has the mirrored role. It is used where no plain one has that.
-        var allowed = hits[0].Set.Flips.Where(f => f != 0).ToArray();
+        var allowed = sets[0].Flips.Where(f => f != 0).ToArray();
         result.AddMirrored(allowed);
-        var slopes = hits.Where(h => h.Set.IsSlopes).SelectMany(h => h.Set.Tiles).ToArray();
+        var slopes = sets.Where(s => s.IsSlopes).SelectMany(s => s.Tiles).ToArray();
         foreach (var (id, wangId) in slopes)
         {
             var choice = Choice(id);
@@ -124,7 +139,7 @@ class TerrainTiles
                 result.Slopes[gid | flips] = slope;
                 result.slopeWeights[gid | flips] = result.slopeWeights[gid];
             }
-        foreach (var (tile, above) in hits.Where(h => h.Set.IsSlopes).SelectMany(h => h.Set.Under))
+        foreach (var (tile, above) in sets.Where(s => s.IsSlopes).SelectMany(s => s.Under))
             foreach (var slope in above.Select(s => map.GidOf(tileset, s)))
             {
                 var choice = Choice(Gid.WithoutFlips(tile));

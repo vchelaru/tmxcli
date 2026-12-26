@@ -173,6 +173,29 @@ public class TerrainSetTests
         Assert.Single(Run("terrain", file, "--name", "Moss", "--role", "4=left").Text.Split('\n'), l => l.Contains("tileid=\"4\""));
     }
 
+    [Theory]
+    // No side is solid all along in the first five: the ends of slopes, a steep one's tip, one drawn by hand, and a wedge in the middle of a side.
+    [InlineData("8,16 16,8 16,16")]
+    [InlineData("0,8 8,16 0,16")]
+    [InlineData("12,16 16,0 16,16")]
+    [InlineData("0.2,16 16,0.2 16,16")]
+    [InlineData("4,16 16,10 16,16")]
+    [InlineData("0,16 16,0 16,16")]
+    [InlineData("0,16 16,8 16,16")]
+    [InlineData("0,8 16,0 16,16 0,16")]
+    [InlineData("0,0 16,0 0,16")]
+    [InlineData("8,0 16,8 16,0")]
+    public void AnySlopeShapeMakesASetOfSlopes(string polygon)
+    {
+        var file = Hills();
+        Run("tile", file, "--id", "0", "--polygon", polygon);
+        // The set stays one of slopes whether this tile is its only one or the first of several.
+        Assert.Contains("Moss: 0 tiles, 1 slope tiles", Run("terrain", file, "--name", "Moss", "--role", "0=slope").Output);
+        Assert.StartsWith("Moss: 0 tiles, 1 slope tiles\n  slope: 0\n", Cli.Run("terrain", file));
+        Assert.Contains("\n1 under 0", Run("terrain", file, "--name", "Moss", "--role", "2=slope", "--role", "1=under:0").Output);
+        Assert.StartsWith("Moss: 0 tiles, 3 slope tiles\n", Cli.Run("terrain", file));
+    }
+
     /// <summary>Tiles of 16x16: a slope up of moss on earth and the tile under it, the same down, earth, and earth with moss at the top.</summary>
     static string Hills(uint moss = Moss)
     {

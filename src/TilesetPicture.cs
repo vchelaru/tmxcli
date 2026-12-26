@@ -33,7 +33,7 @@ static class TilesetPicture
         var pairs = sets.SelectMany(s => s.Under).SelectMany(u => u.Value.Select(slope => (Slope: slope, Tile: u.Key))).Where(p => file.IdsIn(box).Any(id => id == p.Slope || id == Gid.WithoutFlips(p.Tile))).Distinct().OrderBy(p => p.Slope).ThenBy(p => p.Tile).ToArray();
         var pairWidth = Math.Max(file.TileWidth * scale, pairs.Select(p => PixelFont.Width(Gid.TileText(p.Tile)) * TextScale + 8).DefaultIfEmpty().Max()) + Gap;
         var pairHeight = Line * 2 + file.TileHeight * scale * 2 + Gap;
-        string[] key = [.. drawn.Select(t => t), .. hasShapeWithoutType ? ["shape without a type"] : Array.Empty<string>(), .. terrains.Select((t, i) => $"{Letter(i)} = {t}: yellow = a side or corner where it ends, S = slope, U36 = goes under slope 36, ? = not a role"), .. pairs.Length > 0 ? ["each slope on the tile that goes under it:"] : Array.Empty<string>()];
+        string[] key = [.. drawn.Select(t => t), .. hasShapeWithoutType ? ["shape without a type"] : Array.Empty<string>(), .. terrains.Select((t, i) => $"{Letter(i)} = {t}: {(sets.First(s => s.Terrain == t) is { HasRoles: false } made ? $"a set of the type {made.Type} made in Tiled, without roles" : "yellow = a side or corner where it ends, S = slope, U36 = goes under slope 36, ? = not a role")}"), .. pairs.Length > 0 ? ["each slope on the tile that goes under it:"] : Array.Empty<string>()];
         var width = Math.Max(Label + box.Width * cellWidth + Padding, key.Select(k => PixelFont.Width(k) * TextScale + 3 * Padding + Line).DefaultIfEmpty().Max());
         var perRow = Math.Max(1, (Math.Max(width, pairs.Length == 0 ? 0 : Math.Min(MaxSide / 2, pairs.Length * pairWidth + 2 * Padding)) - 2 * Padding) / pairWidth);
         width = Math.Max(width, Math.Min(perRow, pairs.Length) * pairWidth + 2 * Padding);
@@ -126,7 +126,7 @@ static class TilesetPicture
             var text = set.Describe(id);
             var isPlain = set.HasRoles && !set.IsSlopes && TerrainRole.Of(set.Tiles[id], 1) != null;
             if (isPlain && terrains.Length == 1) return "";
-            return Letter(Array.IndexOf(terrains, set.Terrain)) + (isPlain ? "" : text == "slope" ? "S" : set.IsSlopes && WangSet.IsUnder(set.Tiles[id]) ? "U" + set.UsesOf(id).SelectMany(u => u.Slopes).FirstOrDefault() : "?");
+            return Letter(Array.IndexOf(terrains, set.Terrain)) + (isPlain || !set.HasRoles ? "" : text == "slope" ? "S" : set.IsSlopes && WangSet.IsUnder(set.Tiles[id]) ? "U" + set.UsesOf(id).SelectMany(u => u.Slopes).FirstOrDefault() : "?");
         }
 
         static IEnumerable<CollisionShape> ShapesOf(XmlElement group) => group.All("object").Select(o => new MapObject(group, o)).Where(o => o.Shape is "rectangle" or "polygon")

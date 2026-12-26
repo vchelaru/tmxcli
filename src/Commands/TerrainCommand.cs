@@ -66,9 +66,10 @@ static class TerrainCommand
         if (args.Get("name") is { } name && !all.Contains(name)) throw new CliError($"no terrain named {Text.Quote(name)}. Terrains: {string.Join(", ", all.Select(Text.Quote).DefaultIfEmpty("none"))}");
         return all.Length == 0 ? "no terrains" : string.Join("\n", all.Where(n => !args.Has("name") || n == args.Get("name")).SelectMany(n =>
         {
-            var (flat, slopes) = (sets.FirstOrDefault(s => s.Terrain == n && !s.IsSlopes), sets.FirstOrDefault(s => s.Terrain == n && s.IsSlopes));
-            if (flat is { HasRoles: false }) return [$"{Text.Quote(n)}: {flat.Tiles.Count} tiles, made in Tiled in other terms than the roles"];
-            return (IEnumerable<string>)[$"{Text.Quote(n)}: {flat?.Tiles.Count ?? 0} tiles, {slopes?.Tiles.Count ?? 0} slope tiles", .. Roles(flat), .. Roles(slopes), .. Missing(flat)];
+            var made = sets.Where(s => s.Terrain == n && !s.HasRoles).Select(s => $"{Text.Quote(n)}: {s.Tiles.Count} tiles, a set of the type {s.Type} made in Tiled, without roles. Colors: {string.Join(", ", s.ColorNames.DefaultIfEmpty("none"))}").ToArray();
+            var (flat, slopes) = (sets.FirstOrDefault(s => s.Terrain == n && s.HasRoles && !s.IsSlopes), sets.FirstOrDefault(s => s.Terrain == n && s.IsSlopes));
+            if (flat == null && slopes == null) return made;
+            return (IEnumerable<string>)[.. made, $"{Text.Quote(n)}: {flat?.Tiles.Count ?? 0} tiles, {slopes?.Tiles.Count ?? 0} slope tiles", .. Roles(flat), .. Roles(slopes), .. made.Length > 0 ? [] : Missing(flat)];
         }));
 
         static IEnumerable<string> Roles(WangSet? set) => set?.Tiles.Keys.GroupBy(set.Describe).Select(g => $"  {g.Key}: {string.Join(",", g)}") ?? [];
@@ -76,6 +77,7 @@ static class TerrainCommand
 
     static string[] Missing(WangSet? flat)
     {
+        if (flat is { HasRoles: false }) return [];
         var roles = flat?.Tiles.Values.SelectMany(w => flat.Flips.Select(f => TerrainRole.Of(WangSet.Flip(w, f), 1))).ToHashSet() ?? [];
         var missing = TerrainRole.Usual.Where(r => !roles.Contains(r)).ToArray();
         return missing.Length == 0 ? [] : [$"no tile yet for: {string.Join(", ", missing)}"];

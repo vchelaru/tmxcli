@@ -46,6 +46,12 @@ jobs:
           check/tmxcli.exe info $map
           check/tmxcli.exe render $map check/map.png --collision
           if ((Get-Item check/map.png).Length -eq 0) { throw 'render wrote an empty picture' }
+          # A road of three cells with an edge set made in Tiled: an end, a middle and an end.
+          $tiles = '0,0,1,0,0,0,0,0', '0,0,1,0,0,0,1,0', '0,0,0,0,0,0,1,0' | ForEach-Object { $id = 0 } { "<wangtile tileid=`"$id`" wangid=`"$_`"/>"; $id++ }
+          Set-Content check/road.tsx "<tileset name=`"road`" tilewidth=`"16`" tileheight=`"16`" tilecount=`"3`" columns=`"3`"><image source=`"road.png`" width=`"48`" height=`"16`"/><wangsets><wangset name=`"Road`" type=`"edge`" tile=`"-1`"><wangcolor name=`"Road`" color=`"#ff0000`" tile=`"-1`" probability=`"1`"/>$tiles</wangset></wangsets></tileset>"
+          Set-Content check/road.tmx '<map orientation="orthogonal" infinite="0" width="3" height="1" tilewidth="16" tileheight="16"><tileset firstgid="1" source="road.tsx"/><layer id="1" name="Ground" width="3" height="1"><data encoding="csv">0,0,0</data></layer></map>'
+          check/tmxcli.exe paint check/road.tmx check/road.tmx --terrain Road --box 0,0,3,1
+          if ((Get-Content check/road.tmx -Raw) -notmatch '>1,2,3<') { throw 'paint did not put down the road' }
 
       - uses: actions/upload-artifact@v4
         with:
