@@ -70,14 +70,13 @@ static class Profile
             {
                 var row = surface - 1;
                 for (; row >= 0 && isGround(row * map.Width + column); row--) Clear(column, row);
-                if (row >= 0) drawing.Unknown.Add(row * map.Width + column);
                 hanging.AddRange(Enumerable.Range(0, Math.Max(0, row)).Select(r => r * map.Width + column).Where(isGround));
             }
 
             void Clear(int column, int row)
             {
                 var cell = row * map.Width + column;
-                if (!isGround(cell)) { drawing.Unknown.Add(cell); return; }
+                if (!isGround(cell)) return;
                 drawing.Cells[cell] = '-';
                 cleared.Add(cell);
             }

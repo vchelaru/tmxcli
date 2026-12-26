@@ -147,10 +147,14 @@ static class Help
             "tmxcli replace Level1.tmx Level1.tmx --tile Tile_Sheet:38=Tile_Sheet:102 --tile Tile_Sheet:39=Tile_Sheet:103 --layer Ground"),
         new("paint",
             "Paint or erase terrain of any shape, such as a pond, a path or a hill with slopes",
-            "tmxcli paint <in.tmx> <out.tmx> (--terrain <name> | --like x,y,w,h...) [--draw <rows> --at x,y | --profile <steps> --at x,y [--down-to <row>]] [--box x,y,w,h]... [--erase x,y,w,h]... [--open <sides>] [--to-layer <name>] [--from <map.tmx>] [--layer <name>]",
+            "tmxcli paint <in.tmx> <out.tmx> --terrain <name> [--to-layer <name>] [--draw <rows> --at x,y | --profile <steps> --at x,y [--down-to <row>]] [--box x,y,w,h]... [--erase x,y,w,h]... [--open <sides>]",
             $$"""
-            Picks the edge, corner, inner corner, inside and slope tiles itself, repairs the same terrain beside the shape so that it joins, and
-            sets the collision that goes with it on its own layer. A second run of the same command changes nothing.
+            Does what Tiled's terrain brush does: picks the edge, corner, inner corner, inside and slope tiles by their roles in the tileset, and
+            repairs the same terrain beside the shape so that it joins. Of several tiles with a role it picks by their probabilities in the
+            tileset. A tile that is there and fits stays, so a second run of the same command changes nothing.
+            --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain"; "tmxcli tileset" lists them.
+            --to-layer <name> The layer to paint on, which only a map with one tile layer doesn't need. Other layers stay as they are; paint
+                              collision with "tmxcli set".
             The shape, in which --draw and --profile go over --erase and --erase over --box:
             --draw <rows>     A picture of the shape, a character per cell, with rows on lines of their own or separated by |:
                                 #  terrain        /  slope up to the right      .  leave as it is
@@ -161,37 +165,23 @@ static class Help
             --profile <steps> Instead of a drawing, the surface of wide ground from left to right: 'flat 4, up 2 over 8, flat 4, down 2 over 2, gap 3,
                               flat 2, down 1, flat 5'. "up 2 over 8" is a slope 2 cells high and 8 wide, "down 1" a wall, "gap 3" a pit. --at is the
                               ground's first top cell. The ground is filled down to the bottom of the map. Ground of the same terrain that is
-                              higher than the surface or in a gap is cleared, with its collision. What hangs above it, such as a platform or
-                              a ceiling, stays, and so do other layers. A wall of the same terrain that stands on the surface goes too, so
-                              leave its columns out of the steps.
+                              higher than the surface or in a gap is cleared. What hangs above it, such as a platform or a ceiling, stays. A
+                              wall of the same terrain that stands on the surface goes too, so leave its columns out of the steps.
             --down-to <row>   Fill and clear a --profile only down to this row.
             --box, --erase x,y,w,h
                               Paint or erase a whole box. Repeat for more.
             --open <sides>    No edge at these sides of the shape, separated by commas: left, right, top, bottom. For a hill that stands on ground
                               on another layer, --open bottom. It counts for each cell of the shape, so overhangs inside it have no edge either.
-            The tiles, one of:
-            --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain"; "tmxcli tileset" lists them.
-            --like x,y,w,h    Learn them from terrain in a map: a box around a whole hill, pond or patch, with a cell of what is around it.
-                              Roles that it lacks come from other places in that map with the same terrain, which the output names. Repeat
-                              it to choose them yourself. Of several kinds of terrain in the box, such as a hill on a floor, the biggest is
-                              used and the output names the rest. Slopes are the cells with sloped collision.
-            --to-layer <name> The layer to paint on. Without it, the one that has most of the terrain, the map's only one, or the example's.
-            --from <map.tmx>  The map with the example, or with --terrain a map that shows its layer and collision when this one has none of it yet.
-            --layer <name>    The layer the example's art is on, if the wrong one was found.
-            Terrain goes on past the border of the map. Erased cells become empty, or the most common tile around the terrain on a filled layer.
-            If a cell needs a tile that isn't there, nothing is painted. The message names the role and the
-            cells, and shows the nearest shape that has all its tiles, if there is one that is much like it.
-            Where no plain tile fits, a mirrored one is used if the tileset allows that or the map with the example does it. An edge is put
-            upside down, as the top one below an overhang, only if the map has that very tile so or the tileset allows it ("tmxcli
-            terrain --role <id>/V=bottom"), since grass would hang there. The output names those cells, and the places where hardly
-            any of the terrain is seen since its edge tiles are mostly the ground around it.
+            Terrain goes on past the border of the map. Erased cells become empty.
+            If a cell needs a tile that isn't there, nothing is painted, and the message names the role and the cells. Where no plain tile
+            has a role, a mirrored one is used if the tileset allows that; the output names those cells.
 
             Example: a hill with a slope on each side, on ground whose top row is 17:
-              tmxcli paint Level1.tmx Level1.tmx --terrain Grass --at 20,15 --draw '../##\..|./####\.'
+              tmxcli paint Level1.tmx Level1.tmx --terrain Grass --to-layer Ground --at 20,15 --draw '../##\..|./####\.'
             {{Coords}}
             {{Output}}
             """,
-            "tmxcli paint Beach.tmx Beach.tmx --terrain Sand --at 10,8 --draw '.###.|#####|##.##'"),
+            "tmxcli paint Beach.tmx Beach.tmx --terrain Sand --to-layer Ground --at 10,8 --draw '.###.|#####|##.##'"),
         new("block",
             "Paint a block of terrain, such as a hill or platform, at any size in the style of one already in a map",
             "tmxcli block <in.tmx> <out.tmx> --like x,y,w,h... --box x,y,w,h [--from <map.tmx>] [--to-layer <name>] [--open <sides>] [--no-join] [--layer <name>]...",

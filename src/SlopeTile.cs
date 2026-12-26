@@ -14,6 +14,9 @@ class SlopeTile
 
     public TileShape Shape { get; }
 
+    /// <summary>Shapes are drawn by hand, so their ends can be this many pixels off.</summary>
+    public static double Close(int width, int height) => Math.Max(0.5, Math.Min(width, height) / 32.0);
+
     public SlopeTile(TileShape shape, int width, int height)
     {
         Shape = shape;

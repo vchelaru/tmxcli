@@ -162,118 +162,6 @@ public class MirrorTests : LetterMaps
         Assert.Equal("...../.wbwH./b2e2Hb/eeeee", Paint(map, "--terrain Dirt --at 1,1 --draw /#\\"));
     }
 
-    /// <summary>A block at 12,1 of two rows, with tiles upside down in the lower one, which has the ground around it below it.</summary>
-    static void AddMirrored(string map, bool isSolid, string top = "pp", string bottom = "ab")
-    {
-        for (var i = 0; i < 2; i++)
-        {
-            Cli.Run("set", map, map, "--layer", "Art", "--at", $"{12 + i},1", "--tile", $"{Land}:{Id(top[i])}");
-            Cli.Run("set", map, map, "--layer", "Art", "--at", $"{12 + i},2", "--tile", $"{Land}:{Id(bottom[i])}", "--flip", "V");
-        }
-        if (isSolid) Cli.Run("set", map, map, "--layer", "Coll", "--box", "12,1,2,2", "--tile", $"{Land}:{Id('X')}");
-    }
-
-    /// <summary>Lets the tiles of a map be mirrored, in a tileset of its own.</summary>
-    static string Allow(string map, string flips)
-    {
-        var tileset = Write(Bytes(FileOf(Land)).Replace("columns=\"2\">", $"columns=\"2\"><transformations {flips}/>"), ".tsx");
-        return Write(Bytes(map).Replace(Land, Path.GetFileNameWithoutExtension(tileset)));
-    }
-
-    [Fact]
-    public void AMissingBottomEdgeIsTheTopEdgeMirroredWhereTheMapDoesThat()
-    {
-        // The hill goes on past the end of the map, so it shows no bottom edge.
-        const string overhang = "--like 0,0,6,4 --layer Art --at 7,0 --draw ####|####|..##|..##";
-        var map = Map(("Art", "............../.abbc........./.deef........./.deef........."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........."));
-        Assert.Contains("  bottom\n", Error("paint", map, overhang));
-        // Without collision it says nothing of the ground, as a mirrored tree.
-        AddMirrored(map, isSolid: false);
-        Assert.Contains("  bottom\n", Error("paint", map, overhang));
-        AddMirrored(map, isSolid: true);
-        Assert.Equal(".......deef.../.abbc..aVbVef.pp/.deef....df.aVbV/.deef....df...", Paint(map, overhang));
-        Assert.Contains($"no plain tile fits here, so these got mirrored ones, as the map has {Land}:{Id('a')}/V at 12,2:\n  {Land}:{Id('a')}/V for bottom-left\n    1: 7\n  {Land}:{Id('b')}/V for bottom\n    1: 8", output);
-
-        // Another tile upside down says nothing of these. Grass would hang there. The tileset can allow it though.
-        map = Map(("Art", "............../.abbc........./.deef........./.deef........."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........."));
-        AddMirrored(map, isSolid: true, bottom: "qq");
-        Assert.Contains("  bottom\n", Error("paint", map, overhang));
-        Assert.Contains("  bottom\n", Error("paint", Allow(map, "hflip=\"1\" vflip=\"0\""), overhang));
-        Assert.Contains("/.abbc..aVbVef.pp/", Paint(Allow(map, "vflip=\"1\""), overhang));
-        Assert.Matches("mirrored ones, which [^ ]*.tsx allows:", output);
-        // Each tile has to be shown.
-        AddMirrored(map, isSolid: true, bottom: "bb");
-        Assert.Contains("  bottom-left\n", Error("paint", map, overhang));
-
-        // On a layer without gaps, they have to be there the right way up too.
-        map = Map(("Art", "kkkkkkkkkkkkkk/kabbckkkkkkkkk/kdeefkkkkkkkkk/kdeefkkkkkkkkk"), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........."));
-        AddMirrored(map, isSolid: true);
-        Assert.Contains("  bottom\n", Error("paint", map, overhang));
-        AddMirrored(map, isSolid: true, top: "de");
-        Assert.Contains("/kabbckkaVbVefk", Paint(map, overhang));
-
-        // A plain tile from somewhere else in the map is better.
-        map = Map(("Art", "............../.abbc........./.deef........./.deef.abbc..../.deef.ghhi..../.deef........./.deef........."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX.XXXX..../.XXXX.XXXX..../.XXXX........./.XXXX........."));
-        AddMirrored(map, isSolid: true);
-        Assert.Contains("ghh", Paint(map, "--like 0,0,6,7 --layer Art --at 7,0 --draw ####|####|..##"));
-        Assert.DoesNotContain("mirrored", output);
-    }
-
-    [Fact]
-    public void AnEdgeThatStoodOnOtherGroundIsNoEdgeInTheOpen()
-    {
-        // d and e are at the bottom of the hill, on k. Below an overhang they would have no edge.
-        const string overhang = "--like 0,0,6,4 --at 7,1 --draw ####|####|..##";
-        var map = Map(("Art", "............../.abbc........./.deef........./.deef........./kkkkkkkkkkkkkk"), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........./XXXXXXXXXXXXXX"));
-        Edit("paint", map, overhang);
-        Assert.Contains("they may not look like an edge here", output);
-        AddMirrored(map, isSolid: true);
-        Assert.Contains("/.deef..aVbVef", Paint(map, overhang));
-        Assert.DoesNotContain("they may not look like an edge here", output);
-        // On ground they stay.
-        Assert.Contains("/.deef..deef", Paint(map, "--like 0,0,6,4 --box 7,2,4,2"));
-        Assert.DoesNotContain("mirrored", output);
-        // The same when that ground is on another layer.
-        map = Map(("Back", "............../............../............../............../kkkkkkkkkkkkkk"), ("Art", "............../.abbc........./.deef........./.deef........./.............."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........./XXXXXXXXXXXXXX"));
-        AddMirrored(map, isSolid: true);
-        Edit("paint", map, overhang + " --layer Art");
-        Assert.Contains("mirrored", output);
-        // Painted again where that ground is, nothing changes.
-        Edit("paint", map, "--like 0,0,6,4 --layer Art --box 1,1,4,3");
-        Assert.Equal(Bytes(map), Bytes(edited));
-        // A tile stays too when only its side is in the open where ground was: a from above has the same side.
-        map = Map(("Art", "............../.abbc........./kdeef........./kdeef........./kkkkkkkkkkkkkk"), ("Coll", "............../.XXXX........./XXXXX........./XXXXX........./XXXXXXXXXXXXXX"));
-        AddMirrored(map, isSolid: true);
-        Assert.Contains("/kdeef..deef", Paint(map, "--like 1,0,5,4 --box 7,2,4,2"));
-        Assert.DoesNotContain("mirrored", output);
-    }
-
-    [Theory]
-    // Ground on another layer below, above, left and right of a block.
-    [InlineData("......./......./......./......./kkkkkkk")]
-    [InlineData("kkkkkkk/......./......./......./.......")]
-    [InlineData("kk...../kk...../kk...../kk...../kk.....")]
-    [InlineData(".....kk/.....kk/.....kk/.....kk/.....kk")]
-    [InlineData("kk...../kk...../kk...../kk...../kkkkkkk")]
-    [InlineData("......./......./......./......./.......")]
-    public void GroundPaintedAgainAsItWasStaysTheSame(string back)
-    {
-        var solid = string.Concat(back.Select((c, i) => i / 8 is >= 1 and <= 3 && i % 8 is >= 2 and <= 4 ? 'X' : c == 'k' ? 'X' : c));
-        var map = Allow(Map(("Back", back), ("Art", "......./..abc../..def../..ghi../......."), ("Coll", solid)), "hflip=\"1\" vflip=\"1\"");
-        Edit("paint", map, "--like 1,0,5,5 --layer Art --box 2,1,3,3");
-        Assert.Equal(Bytes(map), Bytes(edited));
-        Assert.DoesNotContain("mirrored", output);
-    }
-
-    [Fact]
-    public void ATopThatStoodBelowOtherGroundIsNoEdgeUpsideDown()
-    {
-        // The block fills the room between a ceiling and a floor, both on another layer.
-        var map = Allow(Map(("Back", "kkkkk....../.........../.........../.........../kkkkk......"), ("Art", ".........../.abc......./.def......./.ghi......./..........."), ("Coll", "XXXXX....../.XXX......./.XXX......./.XXX......./XXXXX......")), "vflip=\"1\"");
-        Edit("paint", map, "--like 0,0,5,5 --layer Art --box 7,1,3,3");
-        Assert.Equal(".........../.abc...abc./.def...def./.ghi...ghi./...........", Rows(edited, "Art"));
-    }
-
     /// <summary>A map in a project of its own, whose tileset gives the letter u a collision shape that the tool doesn't read.</summary>
     static string WithOddShape(string map, string tileset, string shape, string engine)
     {
@@ -291,21 +179,10 @@ public class MirrorTests : LetterMaps
     [InlineData(" rotation=\"45\">", "FlatRedBall2.MonoGame")]
     public void AShapeThatIsNotSupportedDoesNotStopPainting(string shape, string engine)
     {
-        // With a stored terrain.
         var set = Tileset("a=top-left b=top c=top-right d=left e=fill f=right g=bottom-left h=bottom i=bottom-right");
         var stored = WithOddShape(MapWith(set, ("Art", Empty(5, 5)), ("Coins", "...../u..../...../...../....u")), set, shape, engine);
         Cli.Run("paint", stored, stored, "--terrain", "Dirt", "--box", "1,1,3,3", "--to-layer", "Art");
         Assert.Equal("...../.abc./.def./.ghi./.....", Rows(stored, "Art"));
-
-        // With an example. The coin is below one of the cells, which isn't in the open then.
-        var map = Map(("Art", "............../.abbc........./.deef........./.deef........./kkkkkkkkkkkkkk"), ("Coins", "............../............../............../........u...../.............."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........./XXXXXXXXXXXXXX"));
-        AddMirrored(map, isSolid: true);
-        map = WithOddShape(map, Land, shape, engine);
-        Assert.Contains("/.deef..aVe", Paint(map, "--like 0,0,6,4 --at 7,1 --draw ####|####|..## --layer Art"));
-        // Such a tile in the example's box is no slope.
-        map = WithOddShape(Map(("Art", "......../.abc..../.def..../.ghi..../........"), ("Coins", "......../......../..u...../......../........")), Land, shape, engine);
-        Edit("paint", map, "--like 0,0,5,5 --layer Art --box 5,1,3,3");
-        Assert.Contains("def", Rows(edited, "Art"));
     }
 
     [Theory]
