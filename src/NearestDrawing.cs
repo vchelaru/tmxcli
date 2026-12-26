@@ -54,7 +54,7 @@ class NearestDrawing(TmxMap map, TerrainDrawing drawing, Func<TerrainDrawing, IR
         catch (LooseRefusal refusal) { return [With(tried.Cells, refusal.Cells, '#')]; }
         catch (CliError) { return []; }
         return missing.Length == 0 ? null : Groups(missing).SelectMany(group => new[] { With(tried.Cells, group.Where(i => tried.Cells.GetValueOrDefault(i) == '#'), null) }
-            .Concat(BlockPainter.Around.Select(a => With(tried.Cells, group.Select(i => (X: i % map.Width + a.X, Y: i / map.Width + a.Y)).Where(c => IsInMap(c.X, c.Y)).Select(c => c.Y * map.Width + c.X).Where(i => !tried.Cells.ContainsKey(i)), '#'))));
+            .Concat(BlockPainter.Around.Select(a => With(tried.Cells, group.Select(i => (X: i % map.Width + a.X, Y: i / map.Width + a.Y)).Where(c => IsInMap(c.X, c.Y)).Select(c => c.Y * map.Width + c.X).Where(i => tried.Cells.GetValueOrDefault(i, '-') == '-'), '#'))));
     }
 
     static Dictionary<int, char> With(Dictionary<int, char> cells, IEnumerable<int> at, char? what)

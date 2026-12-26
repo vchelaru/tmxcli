@@ -3,43 +3,64 @@ namespace TmxCli;
 /// <summary>Tells from the pixels along their edges which tile belongs under a slope, where the slope's art reaches into the next cell.</summary>
 class SlopeSeams
 {
-    /// <summary>A seam up to the first is good, and one up to the second passes when nothing else does. 0 is a perfect one and 1 has nothing in common.</summary>
-    const double Good = 0.2, Fair = 0.3;
+    /// <summary>What a tile may leave of the seam that the plain inside makes there: to be taken for the right one, and to be sure of it.</summary>
+    const double Better = 0.6, Sure = 0.4;
     /// <summary>Tiles that fit this much alike are versions of each other.</summary>
     const double Alike = 0.02;
+    /// <summary>Colors this close to one of the plain inside are the plain inside.</summary>
+    const double SameColor = 12;
 
     readonly TilesetArt art;
     readonly Dictionary<uint, SlopeTile> slopes;
+    /// <summary>By slope, how badly the plain inside goes on below it.</summary>
     readonly Dictionary<uint, double> plain;
     /// <summary>The colors of the plain inside.</summary>
     readonly int[] inside;
+    /// <summary>What about two pixels that don't match add to a seam. Less is no difference.</summary>
+    readonly double slight;
 
     /// <param name="fill">The terrain's plain inside, which is under a slope that has no tile of its own there.</param>
     public SlopeSeams(TilesetArt art, Dictionary<uint, SlopeTile> slopes, uint fill)
     {
-        (this.art, this.slopes) = (art, slopes);
+        (this.art, this.slopes, slight) = (art, slopes, 1.0 / Math.Max(art.TileWidth, art.TileHeight));
         inside = [.. (from y in Enumerable.Range(0, art.TileHeight) from x in Enumerable.Range(0, art.TileWidth) select art.Color(fill, x, y)).OfType<int>().Distinct()];
-        // Where a slope comes in from below, the cell below it is another slope.
-        plain = slopes.Where(s => s.Value.Surface is { } surface && surface.Low.X < art.TileWidth / 8.0).ToDictionary(s => s.Key, s => Of(s.Key, fill));
+        // Where a slope comes in from below, the cell below it is another slope. Where it starts halfway up its side and no slope leads there, it is
+        // a corner that is cut off, and the cell below it is the terrain's side.
+        plain = slopes.Where(s => s.Value.Surface is { } surface && surface.Low.X < art.TileWidth / 8.0 && (surface.Low.Y >= art.TileHeight * 7 / 8.0 ||
+            slopes.Values.Any(o => o.Rises == s.Value.Rises && o.Surface is { } before && before.High.X > art.TileWidth * 7 / 8.0 && Math.Abs(before.High.Y - surface.Low.Y) <= art.TileHeight / 8.0))).ToDictionary(s => s.Key, s => Of(s.Key, fill));
     }
 
     /// <summary>The slopes that look cut off above the plain inside.</summary>
-    public uint[] Cut => [.. plain.Where(p => p.Value > Fair).Select(p => p.Key).Order()];
+    public uint[] Cut => [.. plain.Where(p => p.Value > slight).Select(p => p.Key).Order()];
 
-    public bool IsBad(uint slope, uint tile) => slopes.ContainsKey(slope) && Of(slope, tile) > Fair;
+    public bool IsBad(uint slope, uint tile) => plain.TryGetValue(slope, out var seam) && Of(slope, tile) > Math.Max(slight, Better * seam);
 
-    /// <summary>Finds the tiles for slopes. Slopes with the same best tile get the same tiles, since a tileset can't store it otherwise.</summary>
-    public IEnumerable<(uint[] Slopes, uint[] Tiles, bool IsSure)> Find(IEnumerable<uint> wanted, uint[] candidates)
+    /// <summary>Finds the tiles for slopes. A slope keeps those it has unless another one fits better.</summary>
+    /// <param name="has">The slopes, with the tiles they have now.</param>
+    /// <returns>Slopes with the same best tile get the same tiles, since a tileset can't store it otherwise.</returns>
+    public IEnumerable<(uint[] Slopes, uint[] Tiles, bool IsSure)> Find(IReadOnlyDictionary<uint, uint[]> has, uint[] candidates)
     {
-        var fits = wanted.Where(plain.ContainsKey).Select(s => (Slope: s, Seams: candidates.Select(c => (Tile: c, Seam: Of(s, c))).OrderBy(c => c.Seam).ThenBy(c => c.Tile).ToArray()))
-            .Where(f => f.Seams.Length > 0 && f.Seams[0].Seam <= Fair).ToArray();
-        var taken = fits.Select(f => f.Seams[0].Tile).ToHashSet();
-        foreach (var group in fits.GroupBy(f => f.Seams[0].Tile))
+        var best = new Dictionary<uint, (uint Tile, double Seam)>();
+        foreach (var (slope, tiles) in has)
         {
-            uint[] versions = [.. candidates.Where(t => !taken.Contains(t) && group.All(f => f.Seams.First(c => c.Tile == t).Seam <= Math.Min(Good, f.Seams[0].Seam + Alike)))];
-            taken.UnionWith(versions);
-            yield return ([.. group.Select(f => f.Slope)], [group.Key, .. versions], group.All(f => f.Seams[0].Seam <= Good));
+            var old = tiles.Select(t => (Tile: t, Seam: Of(slope, t))).OrderBy(t => t.Seam).ThenBy(t => t.Tile).Cast<(uint Tile, double Seam)?>().FirstOrDefault();
+            if (!plain.TryGetValue(slope, out var without)) { if (old is { } o) best[slope] = o; continue; }
+            var found = candidates.Select(t => (Tile: t, Seam: Of(slope, t))).OrderBy(t => t.Seam).ThenBy(t => t.Tile).Cast<(uint Tile, double Seam)?>().FirstOrDefault();
+            if (found is { } f && f.Seam <= Better * without && f.Seam < without - slight) best[slope] = f;
+            // Where the plain inside goes on without a seam, that is better than a tile that doesn't.
+            else if (old is { } kept && (without > slight || !IsBad(slope, kept.Tile))) best[slope] = kept;
         }
+        var taken = best.Values.Select(b => b.Tile).ToHashSet();
+        foreach (var group in best.GroupBy(b => b.Value.Tile).ToArray())
+        {
+            uint[] more = [.. candidates.Concat(group.SelectMany(s => has[s.Key])).Distinct().Where(t => !taken.Contains(t) && group.All(s => IsVersion(s.Key, t, s.Value)))];
+            taken.UnionWith(more);
+            yield return ([.. group.Select(s => s.Key)], [group.Key, .. more], group.All(s => s.Value.Seam <= Math.Max(slight, Sure * plain.GetValueOrDefault(s.Key))));
+        }
+
+        // One that was there beside the best stays, unless it is clearly worse.
+        bool IsVersion(uint slope, uint tile, (uint Tile, double Seam) than) => Of(slope, tile) is var seam &&
+            (has[slope].Contains(than.Tile) ? has[slope].Contains(tile) && (!IsBad(slope, tile) || than.Seam > Better * seam) : seam <= than.Seam + Alike);
     }
 
     /// <summary>How badly a tile goes on below a slope, beside the slope that comes before it, and into the plain inside around it.</summary>
@@ -55,7 +76,7 @@ class SlopeSeams
     }
 
     /// <summary>How much of a row or column of pixels doesn't look like the plain inside.</summary>
-    double Odd(int length, Func<int, int?> pixels) => Enumerable.Range(0, length).Average(i => pixels(i) is { } color ? inside.Min(c => Distance(color, c)) : 1);
+    double Odd(int length, Func<int, int?> pixels) => Enumerable.Range(0, length).Average(i => pixels(i) is { } color && IsInside(color) ? 0 : 1);
 
     double Above(uint slope, uint tile, SlopeTile shape, (double X, double Y) low, (double X, double Y) high)
     {
@@ -74,7 +95,7 @@ class SlopeSeams
 
     /// <summary>Compares two rows or columns of pixels that lie beside each other.</summary>
     /// <param name="shift">How far what is in the first has moved in the second.</param>
-    static double Seam(int length, Func<int, int?> first, Func<int, int?> second, double shift)
+    double Seam(int length, Func<int, int?> first, Func<int, int?> second, double shift)
     {
         // Pixel art isn't exact to the pixel.
         var slack = Math.Max(1, length / 16);
@@ -96,11 +117,20 @@ class SlopeSeams
         }
     }
 
-    /// <summary>From 0 for the same color to 1 for one that is clearly another.</summary>
-    static double Distance(int a, int b)
+    bool IsInside(int color) => inside.Any(c => Apart(color, c) <= SameColor);
+
+    /// <summary>From 0 for the same color to 1 for one that is clearly another. An edge against the plain inside is one, however muted it is, and the inside's own texture is none.</summary>
+    double Distance(int a, int b) => (IsInside(a), IsInside(b)) switch
+    {
+        (true, true) => 0,
+        (false, false) => Math.Min(1, Apart(a, b) / 150),
+        _ => 1,
+    };
+
+    static double Apart(int a, int b)
     {
         var (r, g, blue) = ((a >> 16 & 255) - (b >> 16 & 255), (a >> 8 & 255) - (b >> 8 & 255), (a & 255) - (b & 255));
-        return Math.Min(1, Math.Sqrt(r * r + g * g + blue * blue) / 150);
+        return Math.Sqrt(r * r + g * g + blue * blue);
     }
 }
 

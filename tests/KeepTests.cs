@@ -32,6 +32,7 @@ public class KeepTests : LetterMaps
         Assert.DoesNotContain("lack", Cli.Run("new-map", made, "--like", like, "--size", "12,8", "--keep-side", "left,right,top"));
         Assert.Equal("kkkkkkkkkkkk/" + string.Concat(Enumerable.Repeat("k..........k/", 6)) + "k..........k", Rows(made, "Ground"));
         Assert.Contains("give --keep-side alone", Assert.Throws<CliError>(() => Cli.Run("new-map", NewSmallPath(), "--like", like, "--keep-border", "--keep-side", "left")).Message);
+        Assert.Contains("--keep-side takes left, right, top and bottom", Assert.Throws<CliError>(() => Cli.Run("new-map", NewSmallPath(), "--like", like, "--keep-side", "")).Message);
     }
 
     [Fact]

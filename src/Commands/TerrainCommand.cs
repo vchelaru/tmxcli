@@ -48,36 +48,44 @@ static class TerrainCommand
         }
         if (find)
         {
-            var old = editor.Under.Keys.Where(id => !byHand.Contains(id)).ToDictionary(id => id, id => editor.RoleOf(id));
-            foreach (var id in old.Keys) editor.Remove(id);
             // A tile with an edge has its place already. One that was taken for the plain inside can be one with a bit of a slope.
             uint[] free = [.. Enumerable.Range(0, (int)file.Count).Select(i => (uint)i).Where(id => !byHand.Contains(id) && editor.RoleOf(id) is null or "fill")];
-            var used = FindUnder(free, editor.Slopes is { Length: > 0 } slopes ? slopes : throw new CliError($"{Text.Quote(name)} has no slopes yet; add them with --role <ids>=slope, or name them with --box"), needsArt: true);
-            foreach (var (id, role) in old.Where(o => !used.Contains(o.Key))) output.Add($"{id} removed, was {role}");
+            FindUnder(free, editor.Slopes is { Length: > 0 } slopes ? slopes : throw new CliError($"{Text.Quote(name)} has no slopes yet; add them with --role <ids>=slope, or name them with --box"), needsArt: true);
         }
         editor.Save(args.Positional[1]);
 
         output.Insert(0, $"{Text.Quote(name)}: {editor.Set(false)?.Tiles.Count ?? 0} tiles, {editor.Set(true)?.Tiles.Count ?? 0} slope tiles{(editor.File.Source == file.Source ? ", nothing changed" : "")}");
         output.AddRange(Missing(editor.Set(false)));
-        output.AddRange(Problems(editor.File, editor.Set(false), editor.Set(true)));
+        output.AddRange(Problems(editor.File, editor.Set(false), editor.Set(true), find));
         return string.Join("\n", output);
 
-        // Gives slopes the tiles that fit below them, and returns those.
-        HashSet<uint> FindUnder(uint[] candidates, uint[] slopes, bool needsArt)
+        // Gives slopes the tiles that fit below them, and returns those that are new there and how many of them aren't sure.
+        (HashSet<uint> Placed, int Unsure) FindUnder(uint[] candidates, uint[] slopes, bool needsArt)
         {
-            var used = new HashSet<uint>();
-            if (Seams(editor.File, editor.Set(false), editor.Set(true), args.Get("fill") is { } fill ? file.ParseId(fill) : null, asked, needsArt) is not var (seams, plain)) return used;
+            var (placed, unsure) = (new HashSet<uint>(), 0);
+            if (Seams(editor.File, editor.Set(false), editor.Set(true), args.Get("fill") is { } fill ? file.ParseId(fill) : null, asked, needsArt) is not var (seams, plain)) return (placed, 0);
             var tileArt = new TilesetArt(file);
+            var under = editor.Under;
+            var has = slopes.ToDictionary(s => s, s => under.Where(u => u.Value.Contains(s)).Select(u => u.Key).ToArray());
+            foreach (var slope in has.Where(h => h.Value.Any(byHand.Contains)).Select(h => h.Key).ToArray()) has.Remove(slope);
             candidates = [.. candidates.Where(c => c != plain && TileShape.Of(file.Tiles.GetValueOrDefault(c)) is not { IsSlope: true } && Enumerable.Range(0, file.TileWidth).All(x => tileArt.IsVisible(c, x, 0)))];
-            var has = editor.Under.Values.SelectMany(s => s).ToHashSet();
-            foreach (var (over, tiles, isSure) in seams.Find(seams.Cut.Intersect(slopes).Where(s => !has.Contains(s)), candidates).ToArray())
+            var old = has.Values.SelectMany(t => t).Distinct().ToDictionary(t => t, t => editor.RoleOf(t));
+            var found = seams.Find(has, [.. candidates.Union(old.Keys)]).ToArray();
+            var changed = found.Where(f => f.Tiles.Any(t => !under.GetValueOrDefault(t, []).Order().SequenceEqual(f.Slopes.Order())) || f.Slopes.Any(s => has[s].Except(f.Tiles).Any())).ToArray();
+            foreach (var slope in changed.SelectMany(f => f.Slopes).Concat(has.Keys.Except(found.SelectMany(f => f.Slopes)))) editor.Detach(slope);
+            foreach (var id in old.Keys.Except(found.Except(changed).SelectMany(f => f.Tiles))) editor.Remove(id);
+            foreach (var (over, tiles, isSure) in changed)
                 foreach (var id in tiles)
                 {
                     editor.PutUnder(id, over);
-                    used.Add(id);
+                    placed.Add(id);
+                    if (!isSure) unsure++;
                     output.Add($"{id} {editor.RoleOf(id)}{(isSure ? "" : " CHECK")} (their edges go on in it)");
                 }
-            return used;
+            var used = found.SelectMany(f => f.Tiles).ToHashSet();
+            foreach (var (id, role) in old.Where(o => !used.Contains(o.Key))) output.Add($"{id} removed, was {role}{(under[id].Any(found.SelectMany(f => f.Slopes).Contains) ? "" : ", where the plain inside fits better")}");
+            foreach (var (over, tiles, _) in found.Except(changed)) output.Add($"{string.Join(",", tiles)} kept under {string.Join(",", over)}, since no other tile fits better");
+            return (placed, unsure);
         }
 
         void Suggest(uint[] ids)
@@ -97,8 +105,8 @@ static class TerrainCommand
                 output.Add($"{id} slope (its collision shape is one)");
                 count++;
             }
-            var under = slopes.Length == 0 ? [] : FindUnder(flat, slopes, needsArt: false);
-            count += under.Count;
+            var (under, unsure) = slopes.Length == 0 ? ([], 0) : FindUnder(flat, slopes, needsArt: false);
+            (count, check) = (count + under.Count, check + unsure);
             foreach (var id in flat.Except(under))
             {
                 var guess = map?.Of(id);
@@ -143,7 +151,7 @@ static class TerrainCommand
     }
 
     /// <summary>What is wrong with a terrain's slopes: shapes that don't meet, and what is below them.</summary>
-    static IEnumerable<string> Problems(TsxFile file, WangSet? flat, WangSet? slopes)
+    static IEnumerable<string> Problems(TsxFile file, WangSet? flat, WangSet? slopes, bool isSearched = false)
     {
         if (slopes is not { HasRoles: true }) yield break;
         var shapes = Shapes(file, slopes);
@@ -151,9 +159,9 @@ static class TerrainCommand
         if (Seams(file, flat, slopes, null, [], needsArt: false)?.Seams is not { } seams) yield break;
         var under = shapes.Keys.ToDictionary(s => s, s => slopes.Tiles.Where(t => t.Value[WangSet.Top] > 1 && t.Value[WangSet.Top] == slopes.Tiles[s][WangSet.Bottom]).Select(t => t.Key).ToArray());
         var bad = under.SelectMany(u => u.Value.Where(t => seams.IsBad(u.Key, t)).Select(t => (Slope: u.Key, Tile: t))).ToArray();
-        if (bad.Length > 0) yield return $"these don't fit the art of the slope above them: {string.Join(", ", bad.GroupBy(b => b.Tile).Select(g => $"{g.Key} under {string.Join(",", g.Select(b => b.Slope))}"))}. --find-under looks for others";
+        if (bad.Length > 0) yield return $"these don't fit the art of the slope above them: {string.Join(", ", bad.GroupBy(b => b.Tile).Select(g => $"{g.Key} under {string.Join(",", g.Select(b => b.Slope))}"))}{(isSearched ? ", and no other tile fits better. --remove <id> leaves the plain inside there" : ". --find-under looks for others")}";
         uint[] without = [.. seams.Cut.Where(s => under[s].Length == 0)];
-        if (without.Length > 0) yield return $"no tile yet for: under:{string.Join(",", without)}, whose art looks cut off above the plain inside. --find-under looks for one";
+        if (without.Length > 0) yield return $"no tile yet for: under:{string.Join(",", without)}, whose art looks cut off above the plain inside{(isSearched ? "; no tile fits clearly better than that" : ". --find-under looks for one")}";
     }
 
     /// <summary>The terrains of a tileset, with what is missing or wrong.</summary>

@@ -31,7 +31,30 @@ public class BlockTests : LetterMaps
     {
         var map = Map(("Art", "........../.abc....../.def....../.def....../.ghi....../.........."), ("Coll", "........../.JJJ....../........../...JJJ..../........../.........."));
         Assert.Equal("........../.JJJ.JJJ../........../...JJJ..../........../..........", Rows(Edit("block", map, "--like 1,1,3,4 --box 5,1,3,4"), "Coll"));
-        Assert.Contains("left out of 1,1,3,4, since most of the block has none there: collision on Coll\n  3: 3", output);
+        Assert.Contains("left out of 1,1,3,4, since it goes on from beside it and most of the block has none there: collision on Coll\n  3: 3", output);
+    }
+
+    [Fact]
+    public void KeepsSparseTilesOfItsOwn()
+    {
+        // Decoration on a layer that was named, which goes on beside the block.
+        var map = Map(("Art", "........../.abc....../.def....../.def....../.ghi....../.........."), ("Deco", "........../........../........../...kk...../........../.........."));
+        Assert.Equal("........../........../........../...kk..k../........../..........", Rows(Edit("block", map, "--like 1,1,3,4 --box 5,1,3,4 --layer Art --layer Deco"), "Deco"));
+        Assert.DoesNotContain("left out", output);
+        // Collision that doesn't go on beside it.
+        map = Map(("Art", "........../.abc....../.def....../.def....../.def....../.ghi....../.........."), ("Coll", "........../.JJJ....../........../........../..J......./........../.........."));
+        Assert.Equal("........../.JJJ.JJJ../........../........../..J...J.../........../..........", Rows(Edit("block", map, "--like 1,1,3,5 --box 5,1,3,5"), "Coll"));
+    }
+
+    [Fact]
+    public void AMoveToAnotherPlaceKeepsAllCollision()
+    {
+        // Two cells deep, with a ledge that goes on beside it.
+        var map = Map(("Art", "............/.abbc......./.deef......./.deef......./.deef......./.deef......./.ghhi......./............"),
+            ("Coll", "............/.XXXX......./.XXXX......./............/....JJ....../............/............/............"));
+        Edit("move", map, "--box 1,1,4,6 --to 7,1");
+        Assert.Equal("............/.......XXXX./.......XXXX./............/.....J....J./............/............/............", Rows(edited, "Coll"));
+        Assert.DoesNotContain("left out", output);
     }
 
     [Fact]

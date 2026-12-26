@@ -37,7 +37,7 @@ static class BlockCommands
 
         var isResized = (next.Width, next.Height) != (box.Width, box.Height);
         BlockExample? block;
-        try { block = new BlockExample(map, box, map, only, null); }
+        try { block = new BlockExample(map, box, map, only, null, isWhole: !isResized); }
         // Not a block of terrain, but maybe another kind of thing.
         catch (CliError) when (!isResized && !args.Has("like") && !args.Has("open") && !args.Has("no-join")) { block = null; }
         catch (CliError) when (PatchExample.Find(map, box, map, null, null) != null) { throw Irregular(); }
@@ -111,12 +111,12 @@ static class BlockCommands
 
     public static Sides OpenSides(Arguments args) => SidesOf(args, "open");
 
-    public static Sides SidesOf(Arguments args, string option) => (args.Get(option) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Sides.None, (all, side) => all | side switch
+    public static Sides SidesOf(Arguments args, string option) => (args.Get(option)?.Split(',') ?? []).Aggregate(Sides.None, (all, side) => all | side switch
     {
         "left" => Sides.Left,
         "right" => Sides.Right,
         "top" => Sides.Top,
         "bottom" => Sides.Bottom,
-        _ => throw new CliError($"--{option} takes left, right, top and bottom, separated by commas: {side}"),
+        _ => throw new CliError($"--{option} takes left, right, top and bottom, separated by commas: {Text.Quote(side)}"),
     });
 }

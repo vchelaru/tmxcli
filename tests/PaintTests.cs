@@ -439,16 +439,45 @@ public class PaintTests : LetterMaps
         var map = MapWith(Set, ("Art", Empty(6, 7)));
         Assert.Equal("....../.abbc./.deef./.ghhi./....../....../......", Paint(map, "--terrain Dirt --at 1,1 --profile \"flat 4\" --down-to 3"));
         Assert.Contains("--profile has \"hop 3\"; it takes flat <wide>", Error("paint", map, "--terrain Dirt --at 1,1 --profile \"flat 1, hop 3\""));
-        Assert.Contains("has no steady slope in whole cells; 4 or 2 wide has one", Error("paint", map, "--terrain Dirt --at 1,4 --profile \"up 2 over 3\""));
+        Assert.Contains("has no steady slope in whole cells; 2 or 4 wide has one", Error("paint", map, "--terrain Dirt --at 1,4 --profile \"up 2 over 3\""));
+        Assert.Contains("cells; 1 or 3 wide has one", Error("paint", map, "--terrain Dirt --at 1,4 --profile \"up 3 over 2\""));
         Assert.Contains("reaches 6,1, outside the 6x7 map; it starts at 1,1", Error("paint", map, "--terrain Dirt --at 1,1 --profile \"flat 9\""));
         Assert.Contains("the ground is at row 5, below row 4", Error("paint", map, "--terrain Dirt --at 1,1 --profile \"down 4, flat 1\" --down-to 4"));
+    }
+
+    [Theory]
+    [InlineData("flat 3, gap 3, flat 3", 2, "###...###|###...###|###...###|###...###")]
+    [InlineData("flat 3, down 2, flat 6", 2, "###......|###......|#########|#########")]
+    [InlineData("flat 3, down 2 over 2, flat 4", 2, "###......|###\\\\.....|####\\\\....|#########")]
+    public void AProfileClearsTheGroundAboveIt(string profile, int top, string draw)
+    {
+        if (profile.Contains("over")) draw = "###......|###......|#########|#########".Replace("###......|###......", "###\\.....|####\\....");
+        const string art = "........./..xy...../abbbbbbbc/deeeeeeef/deeeeeeef/ghhhhhhhi";
+        var ground = MapWith(Set, ("Art", art.Replace("..xy.....", ".........")), ("Coll", "........./........./XXXXXXXXX/XXXXXXXXX/XXXXXXXXX/XXXXXXXXX"), ("Deco", "........./....k..../....k..../........./........./........."));
+        var painted = Edit("paint", ground, $"--terrain Dirt --to-layer Art --at 0,{top} --profile \"{profile}\"");
+        var (tiles, collision) = (Rows(painted, "Art"), Rows(painted, "Coll"));
+        var want = "........./........./" + draw.Replace('|', '/');
+        string Shape(string rows) => string.Concat(rows.Select(c => c is '/' or '.' ? c : '#'));
+        Assert.Equal(want.Replace('\\', '#'), Shape(tiles));
+        Assert.Equal(want.Replace('\\', '#'), Shape(collision));
+        Assert.Equal("........./....k..../....k..../........./........./.........", Rows(painted, "Deco"));
+        Assert.Contains("of the ground that was here above the surface or in a gap", output);
+    }
+
+    [Fact]
+    public void AProfileLeavesWhatHangsAboveItAndIsBelowItsLastRow()
+    {
+        var map = MapWith(Set, ("Art", "....../.abbc./.ghhi./....../abbbbc/deeeef/deeeef/ghhhhi"));
+        Assert.Equal("....../.abbc./.ghhi./....../bc..ab/ef..de/dtbbsf/ghhhhi", Paint(map, "--terrain Dirt --at 0,4 --profile \"flat 2, gap 2, flat 2\" --down-to 5"));
+        Assert.Contains("left 8 cells of it that hang above the surface", output);
     }
 
     [Theory]
     // A slope that is three wide.
     [InlineData("--at 1,2 --draw ///#", "--at 2,2 --draw '\n//#'")]
     [InlineData("--at 1,1 --draw \"..//##|///###\"", "--at 1,1 --draw '\n..//##\n//####'")]
-    // Terrain that is one cell high.
+    // Terrain that is one cell high, also where cells are erased.
+    [InlineData("--erase 0,0,9,3 --at 1,1 --draw \"####.|###..\"", "--at 0,0 --draw '\n---------\n-####----\n-####----'")]
     [InlineData("--at 1,1 --draw \"####.|###..\"", "--at 1,1 --draw '\n####\n####'")]
     // A slope without the ground that it leads to.
     [InlineData("--at 1,2 --draw /.", "--at 1,2 --draw '\n/#'")]
@@ -456,7 +485,7 @@ public class PaintTests : LetterMaps
     {
         var map = MapWith(Set, ("Art", Floor));
         var error = Error("paint", map, $"--terrain Dirt {options}");
-        Assert.True(error.Contains($"The nearest shape that it has tiles for:\n{nearest}"), error);
+        Assert.True(error.Contains($"The nearest shape that it has tiles for, instead of --draw, --profile, --box and --erase:\n{nearest}"), error);
         Paint(map, $"--terrain Dirt {nearest.Replace("'", "\"")}");
     }
 

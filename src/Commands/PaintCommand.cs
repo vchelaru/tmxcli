@@ -20,17 +20,20 @@ static class PaintCommand
             var (x, y) = CellBox.ParsePair(args.Get("at")!);
             drawing.Draw(text, x, y);
         }
-        if (args.Get("profile") is { } profile)
-        {
-            var (x, y) = CellBox.ParsePair(args.Get("at")!);
-            var last = args.Get("down-to") is not { } row ? map.Height - 1 : int.TryParse(row, out var n) && n >= 0 && n < map.Height ? n : throw new CliError($"--down-to takes a row from 0 to {map.Height - 1}: {row}");
-            Profile.Draw(drawing, map, profile, x, y, last);
-        }
-        if (drawing.Cells.Count == 0) throw new CliError("give the shape: --draw <rows> --at x,y, --profile <steps> --at x,y, --box x,y,w,h or --erase x,y,w,h");
+        if (drawing.Cells.Count == 0 && !args.Has("profile")) throw new CliError("give the shape: --draw <rows> --at x,y, --profile <steps> --at x,y, --box x,y,w,h or --erase x,y,w,h");
 
         var source = args.Get("from") is { } from ? CopyCommand.ReadSource(map, from) : map;
         var tiles = how == "terrain" ? TerrainTiles.Stored(map, args.Get("terrain")!, source, args.Get("to-layer"))
             : TerrainTiles.Learned(map, source, [.. args.GetAll("like")!.Select(b => CellBox.Parse(source, b, "like"))], [], args.Get("layer"), args.Get("to-layer"));
+        if (args.Get("profile") is { } profile)
+        {
+            var (x, y) = CellBox.ParsePair(args.Get("at")!);
+            var last = args.Get("down-to") is not { } row ? map.Height - 1 : int.TryParse(row, out var n) && n >= 0 && n < map.Height ? n : throw new CliError($"--down-to takes a row from 0 to {map.Height - 1}: {row}");
+            var art = map.FindLayer(tiles.Layer).Gids;
+            var (cleared, left) = Profile.Draw(drawing, map, profile, x, y, last, i => tiles.Has(art[i]));
+            if (cleared.Length > 0) tiles.Notes.Add($"cleared {cleared.Length} cells of the ground that was here above the surface or in a gap:\n{BlockPainter.Rows(map, [.. cleared])}");
+            if (left.Length > 0) tiles.Notes.Add($"left {left.Length} cells of it that hang above the surface; --erase takes them away:\n{BlockPainter.Rows(map, [.. left])}");
+        }
         return TerrainPainter.Paint(map, tiles, drawing, editor);
     }
 }

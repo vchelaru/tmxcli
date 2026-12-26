@@ -159,12 +159,14 @@ static class Help
             --at x,y          The cell of the drawing's top left character.
             --profile <steps> Instead of a drawing, the surface of wide ground from left to right: 'flat 4, up 2 over 8, flat 4, down 2 over 2, gap 3,
                               flat 2, down 1, flat 5'. "up 2 over 8" is a slope 2 cells high and 8 wide, "down 1" a wall, "gap 3" a pit. --at is the
-                              ground's first top cell. The ground is filled down to the bottom of the map.
-            --down-to <row>   Fill a --profile only down to this row.
+                              ground's first top cell. The ground is filled down to the bottom of the map. Ground of the same terrain that is
+                              higher than the surface or in a gap is cleared, with its collision. What hangs above it, such as a platform or
+                              a ceiling, stays, and so do other layers.
+            --down-to <row>   Fill and clear a --profile only down to this row.
             --box, --erase x,y,w,h
                               Paint or erase a whole box. Repeat for more.
             --open <sides>    No edge at these sides of the shape, separated by commas: left, right, top, bottom. For a hill that stands on ground
-                              on another layer, --open bottom.
+                              on another layer, --open bottom. It counts for each cell of the shape, so overhangs inside it have no edge either.
             The tiles, one of:
             --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain"; "tmxcli tileset" lists them.
             --like x,y,w,h    Learn them from terrain in a map: a box around a whole hill, pond or patch, with a cell of what is around it.
@@ -483,8 +485,8 @@ static class Help
               inner-top-left          the terrain is on all four sides, but not in the cell up and to the left. Join with +: top+inner-bottom-left
               slope                   its collision shape tells the height at each side
               under:<id>[,<id>...]    goes below those slopes, whose art reaches into it. Slopes that share one such tile share all of them
-            --find-under            Look through the whole image for the tiles that go below the slopes, by comparing the edge pixels. Replaces those
-                                    that are there, except the ones that a --role in the same command gives.
+            --find-under            Look through the whole image for the tiles that go below the slopes, by comparing the edge pixels. A tile that is
+                                    there already stays unless another one fits better, or the slope needs none.
             --remove <id>           Take a tile out of the terrain. Repeat for more.
             Each suggestion says what it comes from, and CHECK when that isn't clear. Look at "tmxcli tileset --picture" afterwards.
             Slopes are in a set of their own, "<terrain> slopes", so that Tiled's brush doesn't mix them with corners.

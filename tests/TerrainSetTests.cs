@@ -6,7 +6,7 @@ namespace TmxCli.Tests;
 /// <summary>tile --shape and --polygon, terrain, and tileset --picture.</summary>
 public class TerrainSetTests
 {
-    const uint Earth = 0x805020ff, Dot = 0xa06030ff, Moss = 0x20a020ff;
+    const uint Earth = 0x805020ff, Dot = 0xa06030ff, Moss = 0x20a020ff, MutedMoss = 0x606a58ff, MutedEarth = 0x685c50ff;
 
     /// <summary>
     /// A tileset of tiles 12 wide and 8 high, 4 columns and 3 rows, of earth with a moss edge:
@@ -221,17 +221,20 @@ public class TerrainSetTests
     }
 
     /// <summary>Tiles of 16x16: a slope up of moss on earth and the tile under it, the same down, earth, earth with moss at the top, and tile 1 with moss at its far side and at its bottom.</summary>
-    static string Hills()
+    /// <param name="scale">How many times 16 pixels a tile is.</param>
+    /// <param name="band">How deep the moss is, in pixels.</param>
+    static string Hills(int scale = 1, int band = 8, uint moss = Moss, uint earth = Earth)
     {
+        var size = 16 * scale;
         var file = NewSmallPath(".tsx");
-        Cli.Run("new-tileset", Png(8 * 16, 16, (px, y) =>
+        Cli.Run("new-tileset", Png(8 * size, size, (px, y) =>
         {
-            var (tile, x) = (px / 16, px % 16);
-            var deep = tile switch { 0 => x + y - 15, 1 or 6 or 7 => x + y + 1, 2 => y - x, 3 => y + 16 - x, 5 => y, _ => 99 };
-            return deep < 0 ? 0 : deep < 8 || (tile == 6 && x > 12) || (tile == 7 && y > 12) ? Moss : Earth;
-        }), file, "--tile-size", "16,16", "--name", "h");
-        Run("tile", file, "--id", "0", "--polygon", "0,16 16,0 16,16");
-        Run("tile", file, "--id", "2", "--polygon", "0,0 16,16 0,16");
+            var (tile, x) = (px / size, px % size);
+            var deep = tile switch { 0 => x + y - size + 1, 1 or 6 or 7 => x + y + 1, 2 => y - x, 3 => y + size - x, 5 => y, _ => 99 };
+            return deep < 0 ? 0 : deep < band || (tile == 6 && x > size - 4) || (tile == 7 && y > size - 4) ? moss : earth;
+        }), file, "--tile-size", $"{size},{size}", "--name", "h");
+        Run("tile", file, "--id", "0", "--polygon", $"0,{size} {size},0 {size},{size}");
+        Run("tile", file, "--id", "2", "--polygon", $"0,0 {size},{size} 0,{size}");
         return file;
     }
 
@@ -257,8 +260,89 @@ public class TerrainSetTests
         Assert.DoesNotContain("under 0", Run("terrain", other, "--name", "Moss", "--id", "0", "--id", "6", "--id", "7", "--id", "4", "--fill", "4").Output);
         // What was given by hand stays.
         Assert.Contains("\n6 under 0\n", Run("terrain", file, "--name", "Moss", "--find-under", "--role", "6=under:0").Output);
-        Assert.Contains("  under 0: 6", Cli.Run("terrain", file));
+        Assert.Contains("  under 0: 1,6", Cli.Run("terrain", file));
         Assert.Contains("has no slopes yet", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Sand", "--find-under")).Message);
+    }
+
+    [Theory]
+    [InlineData(1, 3, Moss, Earth)]
+    [InlineData(1, 4, Moss, Earth)]
+    [InlineData(2, 5, Moss, Earth)]
+    [InlineData(2, 11, Moss, Earth)]
+    // Muted colors, not far from each other.
+    [InlineData(1, 8, MutedMoss, MutedEarth)]
+    [InlineData(1, 3, MutedMoss, MutedEarth)]
+    public void FindsTheTilesUnderSlopesWhateverTheArt(int scale, int band, uint moss, uint earth)
+    {
+        var file = Hills(scale, band, moss, earth);
+        var found = Run("terrain", file, "--name", "Moss", "--box", "0,0,7,1", "--fill", "4").Output;
+        Assert.Contains("\n1 under 0 (their edges go on in it)", found);
+        Assert.Contains("\n3 under 2 (their edges go on in it)", found);
+        // What is right stays, and what isn't is replaced.
+        var before = Bytes(file);
+        found = Run("terrain", file, "--name", "Moss", "--find-under").Output;
+        Assert.Contains("\n1 kept under 0, since no other tile fits better", found);
+        Assert.DoesNotContain("removed", found);
+        Assert.Equal(before, Bytes(file));
+        Run("terrain", file, "--name", "Moss", "--remove", "1", "--remove", "3", "--role", "7=under:0");
+        Assert.Contains("no tile yet for: under:2", Cli.Run("terrain", file));
+        found = Run("terrain", file, "--name", "Moss", "--find-under").Output;
+        Assert.Contains("\n1 under 0 ", found);
+        Assert.Contains("\n7 removed, was under 0", found);
+        // The same when the right one is there too.
+        Run("terrain", file, "--name", "Moss", "--role", "7=under:0");
+        Assert.Contains("\n7 removed, was under 0", Run("terrain", file, "--name", "Moss", "--find-under").Output);
+        Assert.Contains("  under 0: 1\n", Cli.Run("terrain", file));
+    }
+
+    [Fact]
+    public void ATileThatWasSetByHandStaysWhenNoneFitsBetter()
+    {
+        // All of the image but the tile that fits is taken by roles.
+        var file = Hills();
+        Run("terrain", file, "--name", "Moss", "--role", "0=slope", "--role", "4=fill", "--role", "7=under:0", "--role", "1=top", "--role", "3=left", "--role", "5=right", "--role", "6=bottom");
+        var found = Run("terrain", file, "--name", "Moss", "--find-under").Output;
+        Assert.Contains("\n7 kept under 0, since no other tile fits better", found);
+        Assert.Contains("  under 0: 7", Cli.Run("terrain", file));
+        // A slope with no band, whose art the plain inside goes on with.
+        file = Hills(band: 0);
+        Run("terrain", file, "--name", "Moss", "--role", "0=slope", "--role", "4=fill", "--role", "7=under:0");
+        Assert.Contains("\n7 removed, was under 0, where the plain inside fits better", Run("terrain", file, "--name", "Moss", "--find-under").Output);
+    }
+
+    [Fact]
+    public void ACornerThatIsCutOffHasTheTerrainsSideBelowIt()
+    {
+        var file = NewSmallPath(".tsx");
+        // 0 starts halfway up its side, with moss down that side. 1 is plain, 2 has moss along its top and 3 is a slope that leads to 0.
+        Cli.Run("new-tileset", Png(4 * 16, 16, (px, y) =>
+        {
+            var (tile, x) = (px / 16, px % 16);
+            return tile == 0 && y < 8 - x / 2 || tile == 3 && y < 16 - x / 2 ? 0 : tile == 0 && x < 5 || tile == 2 && y < 5 && x < 5 ? Moss : Earth;
+        }), file, "--tile-size", "16,16", "--name", "c");
+        Run("tile", file, "--id", "0", "--polygon", "0,8 16,0 16,16 0,16");
+        Run("terrain", file, "--name", "Moss", "--role", "0=slope", "--role", "1=fill");
+        Assert.DoesNotContain("under", Cli.Run("terrain", file));
+        Assert.DoesNotContain("under 0", Run("terrain", file, "--name", "Moss", "--find-under").Output);
+        Run("tile", file, "--id", "3", "--polygon", "0,16 16,8 16,16");
+        Run("terrain", file, "--name", "Moss", "--role", "3=slope");
+        Assert.Contains("\n2 under 0 ", Run("terrain", file, "--name", "Moss", "--find-under").Output);
+    }
+
+    [Fact]
+    public void CountsTheTilesUnderSlopesThatAreNotSure()
+    {
+        // 1 goes on below the slope only in its top row.
+        var file = NewSmallPath(".tsx");
+        Cli.Run("new-tileset", Png(3 * 16, 16, (px, y) =>
+        {
+            var (tile, x) = (px / 16, px % 16);
+            return tile == 0 && x + y < 15 ? 0 : tile == 0 && x + y < 23 || tile == 1 && y < 1 && x + y < 5 ? Moss : Earth;
+        }), file, "--tile-size", "16,16", "--name", "u");
+        Run("tile", file, "--id", "0", "--polygon", "0,16 16,0 16,16");
+        var found = Run("terrain", file, "--name", "Moss", "--box", "0,0,3,1", "--fill", "2").Output;
+        Assert.Contains("\n1 under 0 CHECK (", found);
+        Assert.Contains($" {found.Split('\n').Count(l => l.Contains(" CHECK ("))} marked CHECK", found);
     }
 
     [Fact]

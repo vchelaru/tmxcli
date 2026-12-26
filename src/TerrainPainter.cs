@@ -69,7 +69,7 @@ class TerrainPainter
         var painter = new TerrainPainter(map, tiles, tried);
         painter.Paint();
         return [.. painter.missing.Values.SelectMany(m => m)];
-    }).Find() is { } found ? $"\nThe nearest shape that it has tiles for:\n{found.Show()}" : "";
+    }).Find() is { } found ? $"\nThe nearest shape that it has tiles for, instead of --draw, --profile, --box and --erase:\n{found.Show()}" : "";
 
     static string Name((CellBox Box, string Layer) place) => $"{place.Box} on {Text.Quote(place.Layer)}";
 
