@@ -10,9 +10,11 @@ static class DiffCommand
         if (args.Has("layers") && !args.Has("collision")) throw new CliError("--layers says whose collision counts, so it needs --collision");
         if (args.Has("engine") && !args.Has("collision") && !args.Has("mirror")) throw new CliError("--engine says how collision is made, so it needs --collision or --mirror");
         if (args.Has("type") && !args.Has("collision")) throw new CliError("--type adds a type to the collision, so it needs --collision");
-        if (!args.Has("box") && (a.Width != b.Width || a.Height != b.Height)) throw new CliError($"the maps differ in size: {a.Width}x{a.Height} and {b.Width}x{b.Height}");
 
-        var box = args.Get("box") is { } area ? CellBox.Parse(a, area) : a.Whole;
+        var shared = new CellBox(0, 0, Math.Min(a.Width, b.Width), Math.Min(a.Height, b.Height));
+        var box = args.Get("box") is { } area ? CellBox.Parse(a, area) : shared;
+        var sizes = args.Has("box") || (a.Width, a.Height) == (b.Width, b.Height) ? ""
+            : $"the maps differ in size, {a.Width}x{a.Height} and {b.Width}x{b.Height}; compared only the area both have, {shared}\n";
         var (toX, toY) = args.Get("to") is { } to ? CellBox.ParsePair(to) : (box.Left, box.Top);
         new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(b);
         var mirror = Mirror.Parse(args.Get("mirror"));
@@ -21,14 +23,14 @@ static class DiffCommand
                      select (A: mirror.CellIn(box, x, y) is var (fromX, fromY) ? fromY * a.Width + fromX : 0, B: (toY + y) * b.Width + toX + x)).ToArray();
 
         var rules = args.Has("collision") || mirror != default ? CollisionRule.ForBoth(a.File, b.File, args.Get("engine")) : default;
-        if (!args.Has("collision")) return CompareTiles(a, b, cells, mirror, rules) is { Count: > 0 } tiles ? string.Join("\n", tiles) : "all cells are the same";
+        if (!args.Has("collision")) return sizes + (CompareTiles(a, b, cells, mirror, rules) is { Count: > 0 } tiles ? string.Join("\n", tiles) : "all cells are the same");
         var types = Collision.ParseTypes(args, a, b);
         var (collisionA, collisionB) = (new Collision(a, rules.A.Engine, types), new Collision(b, rules.B.Engine, types));
         var output = CompareCollision(a, b, cells, mirror, args.Get("layers") ?? "", collisionA, collisionB);
         if (output.Count == 0) output.Add("the collision is the same");
         output.Add(rules.A.Engine == rules.B.Engine ? $"{rules.A}" : $"{a.File}: {rules.A}\n{b.File}: {rules.B}");
         output.AddRange(new[] { collisionA.ObjectWarning(), collisionB.ObjectWarning(), collisionA.LeftOut(a.Layers), collisionB.LeftOut(b.Layers) }.SelectMany(w => w).Distinct());
-        return string.Join("\n", output);
+        return sizes + string.Join("\n", output);
     }
 
     static List<string> CompareTiles(TmxMap a, TmxMap b, (int A, int B)[] cells, Mirror mirror, (CollisionRule A, CollisionRule B) rules)

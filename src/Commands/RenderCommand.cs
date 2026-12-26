@@ -4,7 +4,7 @@ static class RenderCommand
 {
     public static string Run(string[] argv)
     {
-        var args = new Arguments("render", argv, 2, "box layer glue scale layers view engine type", "hidden ids collision");
+        var args = new Arguments("render", argv, 2, "box layer glue scale layers view engine type", "hidden ids collision no-objects");
         var map = new TmxMap(args.Positional[0]);
         var path = args.Positional[1];
         if (!path.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new CliError($"the output must be a .png path: {path}");
@@ -19,7 +19,7 @@ static class RenderCommand
 
         if (args.Has("ids"))
         {
-            if (new[] { "hidden", "glue", "scale", "layers", "view", "collision", "engine", "type" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
+            if (new[] { "hidden", "glue", "scale", "layers", "view", "collision", "engine", "type", "no-objects" }.FirstOrDefault(args.Has) is { } other) throw new CliError($"--{other} doesn't apply to --ids, which draws every layer, hidden ones too, at its own scale; --layer limits it");
             return IdPanels.Draw(map, box, chosen ?? map.Layers, path);
         }
         var items = args.Get("glue") is { } screen ? GlueItem.Read(screen) : null;
@@ -29,10 +29,24 @@ static class RenderCommand
         // As in the game, every layer's collision counts, whether its art shows or not.
         var start = new LayerView(chosen ?? [.. map.Layers.Where(l => l.Visible || hidden)], [.. (chosen ?? map.Layers).Select(l => new CollisionLayer(l, false))])
             .Change(map, args.Get("layers") ?? "");
+        // --layer draws just what it names.
+        var tileObjects = map.Objects.Where(o => o.Shape == "tile").ToArray();
+        var objects = tileObjects.Where(o => chosen == null && !args.Has("no-objects") && (hidden || (o.Group["visible"] != "0" && o.Element["visible"] != "0"))).ToArray();
+        var failed = new SortedDictionary<int, string>();
         var legend = Array.Empty<string>();
         var size = args.GetAll("view") is { } views ? DrawViews(views) : DrawOne();
+        if (tileObjects.Length > 0) size += $"\n{DescribeObjects()}";
         if (overlay != null) size += $"\n{overlay.Describe()}";
         return items == null ? size : string.Join("\n", [size, legend.Length == 0 ? "no placed items" : "items (number name type cell)", .. legend]);
+
+        string DescribeObjects()
+        {
+            var drawn = objects.Length - failed.Count;
+            var others = tileObjects.Length - objects.Length;
+            return $"tile objects: {drawn} drawn{(drawn > 0 ? " (--no-objects leaves them out)" : "")}"
+                + (others > 0 ? $", {others} not drawn{(chosen != null ? ", since --layer draws only its layers" : args.Has("no-objects") ? "" : ", since they are hidden; --hidden draws them")}" : "")
+                + string.Concat(failed.Select(f => $"\n  object {f.Key} not drawn: {f.Value}"));
+        }
 
         string DrawOne()
         {
@@ -72,7 +86,15 @@ static class RenderCommand
         byte[] Picture(LayerView view)
         {
             Array.Clear(canvas.Pixels);
-            foreach (var layer in view.Shown) canvas.Draw(layer);
+            if (objects.Length == 0) foreach (var layer in view.Shown) canvas.Draw(layer);
+            else foreach (var element in map.AnyLayers)
+            {
+                if (view.Shown.FirstOrDefault(l => l.Element == element) is { } layer) canvas.Draw(layer);
+                // Tiled draws a group's objects from top to bottom unless told to keep their order.
+                foreach (var o in objects.Where(o => o.Group == element).OrderBy(o => element["draworder"] == "index" ? 0 : o.Y))
+                    try { canvas.Draw(o); }
+                    catch (CliError e) { failed[o.Id] = e.Message; }
+            }
             var art = canvas.Enlarge(scale);
             overlay?.Draw(art, view.Collision);
             if (items == null) return art;

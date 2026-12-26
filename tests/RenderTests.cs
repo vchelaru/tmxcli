@@ -49,6 +49,55 @@ public class RenderTests
         Assert.Equal((6, 4, 10, 128, 0), (image.Width, image.Height, image.Data[0], image.Data[3], image.Data[^1]));
     }
 
+    static string WithObjects(string objects, string group = "", string after = "") =>
+        Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0]) + $" <objectgroup id=\"2\" name=\"O\"{group}>{objects}</objectgroup>\r\n" + after));
+
+    [Fact]
+    public void DrawsTileObjectsAmongTheLayers()
+    {
+        // Tile 3 is 10 11 / 14 15.
+        const string tile = "<object id=\"1\" gid=\"4\" x=\"0\" y=\"2\" width=\"2\" height=\"2\"/>";
+        Assert.Equal([10, 11, 14, 15], TopLeftCell(WithObjects(tile)));
+        Assert.Equal([0, 1, 4, 5], TopLeftCell(WithObjects(tile), "--no-objects"));
+        Assert.Equal([0, 1, 4, 5], TopLeftCell(WithObjects(tile), "--layer", "L"));
+        Assert.Equal([0, 1, 4, 5], TopLeftCell(WithObjects(tile, " visible=\"0\"")));
+        Assert.Equal([10, 11, 14, 15], TopLeftCell(WithObjects(tile, " visible=\"0\""), "--hidden"));
+        // A layer after the group covers it.
+        Assert.Equal([2, 3, 6, 7], TopLeftCell(WithObjects(tile, after: LayerXml("Top", [2, 0, 0, 0, 0, 0], id: 3))));
+        // Flipped, at twice the size, and turned a quarter around its bottom left corner.
+        Assert.Equal([11, 10, 15, 14], TopLeftCell(WithObjects(tile.Replace("\"4\"", $"\"{4 | H}\""))));
+        Assert.Equal([10, 10, 10, 10], TopLeftCell(WithObjects(tile.Replace("y=\"2\" width=\"2\" height=\"2\"", "y=\"4\" width=\"4\" height=\"4\""))));
+        Assert.Equal([14, 10, 15, 11], TopLeftCell(WithObjects(tile.Replace("y=\"2\"", "y=\"0\" rotation=\"90\""))));
+        // The lower object is in front, whatever the order in the file.
+        Assert.Equal([2, 3, 10, 11], TopLeftCell(WithObjects(tile.Replace("y=\"2\"", "y=\"3\"") + tile.Replace("\"4\"", "\"2\""))));
+    }
+
+    [Fact]
+    public void SaysWhichTileObjectsItDrew()
+    {
+        const string tile = "<object id=\"1\" gid=\"4\" x=\"0\" y=\"2\" width=\"2\" height=\"2\"/>";
+        var map = WithObjects(tile + "<object id=\"2\" gid=\"4\" x=\"0\" y=\"2\" width=\"2\" height=\"2\" visible=\"0\"/><object id=\"3\" x=\"0\" y=\"0\"/>");
+        Assert.Equal("6x4\ntile objects: 1 drawn (--no-objects leaves them out), 1 not drawn, since they are hidden; --hidden draws them", Cli.Run("render", map, png));
+        Assert.Equal("6x4\ntile objects: 0 drawn, 2 not drawn, since --layer draws only its layers", Cli.Run("render", map, png, "--layer", "L"));
+        Assert.Equal("6x4", Cli.Run("render", WithObjects("<object id=\"3\" x=\"0\" y=\"0\"/>"), png));
+        // An object whose tileset can't be drawn doesn't stop the picture.
+        var broken = Write(MapXml(LayerXml("L", [1, 0, 0, 0, 0, 0]) + $" <objectgroup id=\"2\" name=\"O\">{tile.Replace("\"4\"", "\"9\"")}</objectgroup>\r\n", "one two missing"));
+        Assert.Contains("tile objects: 0 drawn\n  object 1 not drawn: ", Cli.Run("render", broken, png));
+    }
+
+    [Fact]
+    public void TakesTheOutputAsAnOptionToo()
+    {
+        var map = SmallMap("L", 1, 0, 0, 0, 0, 0);
+        var edited = NewSmallPath();
+        Cli.Run("render", map, "--out", png, "--scale", "2");
+        Assert.Equal(12, ReadPng(png).Width);
+        Cli.Run("set", "-o", edited, map, "--layer", "L", "--at", "1,0", "--type", "Door");
+        Assert.Equal([1, 3, 0, 0, 0, 0], Gids(edited, "L"));
+        Assert.Contains("expected 2 argument(s), got 3", Assert.Throws<CliError>(() => Cli.Run("render", map, png, "-o", png)).Message);
+        Assert.Contains("unknown option --out", Assert.Throws<CliError>(() => Cli.Run("diff", map, "--out", map)).Message);
+    }
+
     [Fact]
     public void ScaleRepeatsEachPixelOfTheMapAndItsMarkers()
     {

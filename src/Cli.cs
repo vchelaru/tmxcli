@@ -23,6 +23,7 @@ static class Cli
         ["tileset"] = TilesetCommand.Run,
         ["tile"] = TileCommand.Run,
         ["diff"] = DiffCommand.Run,
+        ["check"] = CheckCommand.Run,
     };
 
     /// <summary>Runs one command and returns what it prints.</summary>

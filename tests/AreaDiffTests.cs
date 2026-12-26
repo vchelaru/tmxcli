@@ -5,6 +5,19 @@ namespace TmxCli.Tests;
 
 public class AreaDiffTests
 {
+    [Fact]
+    public void ComparesTheAreaBothMapsHave()
+    {
+        var map = SmallMap("L", 1, 2, 3, 4, 1, 2);
+        var (wider, changed) = (NewSmallPath(), NewSmallPath());
+        Cli.Run("resize", map, wider, "--size", "5,2");
+        const string note = "the maps differ in size, 5x2 and 3x2; compared only the area both have, 0,0,3,2\n";
+        Assert.Equal(note + "all cells are the same", Cli.Run("diff", wider, map));
+        Cli.Run("set", wider, changed, "--layer", "L", "--box", "2,1,2,1", "--tile", "one:0");
+        Assert.Equal(note + "L 1 cells differ, bounds 2,1,1,1\n one:0 -> one:1 x1\n  1: 2", Cli.Run("diff", changed, map));
+        Assert.StartsWith(note, Cli.Run("diff", changed, map, "--collision"));
+    }
+
     // 0 is a full square, 1 a slope, 2 the lower half and 3 the upper half; the gids are one higher. Tileset two starts at 5: no collision.
     static readonly string Shapes = Path.GetFileNameWithoutExtension(Write("""
         <tileset name="x" tilewidth="2" tileheight="2" tilecount="4" columns="2"><image source="art.png" width="4" height="4"/>

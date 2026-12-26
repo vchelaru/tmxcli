@@ -118,11 +118,12 @@ class BlockPainter
     readonly string artLayer;
     readonly List<string> notes = [];
 
-    public BlockPainter(TmxMap map, BlockExample[] examples)
+    /// <param name="isCut">Only to cut, which works on whichever layers have the terrain, so the examples can be on different ones.</param>
+    public BlockPainter(TmxMap map, BlockExample[] examples, bool isCut = false)
     {
         (this.map, this.examples) = (map, examples);
         artLayer = examples[0].Layers[0].Layer;
-        if (examples.FirstOrDefault(e => e.Layers[0].Layer != artLayer) is { } other)
+        if (!isCut && examples.FirstOrDefault(e => e.Layers[0].Layer != artLayer) is { } other)
             throw new CliError($"the example blocks are on different layers, {Text.Quote(artLayer)} and {Text.Quote(other.Layers[0].Layer)}; pass --to-layer <name>, the layer to paint on");
         cells = examples.SelectMany(e => e.Layers).Select(l => l.Layer).Distinct().ToDictionary(n => n, n => map.FindLayer(n).Gids.ToArray());
     }
@@ -193,42 +194,64 @@ class BlockPainter
 
     static string Describe(Sides edges) => edges == 0 ? "no edges" : $"its edge at the {string.Join(" and ", Around.Where(a => edges.HasFlag(a.Side)).Select(a => a.Side.ToString().ToLowerInvariant()))}";
 
-    /// <summary>Empties a box on every layer of the examples and gives the terrain around it edges.</summary>
-    public void Cut(CellBox box)
+    /// <summary>Empties a box on every layer that has terrain or collision in it, and gives the terrain around it edges.</summary>
+    /// <param name="only">The one layer whose art goes, or null. Where other layers still show terrain, its collision stays.</param>
+    public void Cut(CellBox box, string? only)
     {
-        var before = Art.ToArray();
-        foreach (var layer in cells.Values) foreach (var c in CellsOf(box)) layer[Index(c)] = 0;
-        FixAround(box, before, isCut: true);
+        var collision = new Collision(map, CollisionRule.For(map.File, null).Engine, []);
+        var terrain = new Terrain(map, collision);
+        var layers = map.Layers.Where(l => terrain.ArtLayers.Contains(l) || examples.Any(e => e.Layers[0].Layer == l.Name)).ToArray();
+        var cut = layers.Where(l => only != null ? l.Name == only : CellsOf(box).Any(c => HasTerrain(l, Index(c)))).ToArray();
+        if (only != null && cut.Length == 0) cut = [map.FindLayer(only)];
+        // Terrain that ends at a box that is empty already gets its edges too.
+        var beside = only != null ? cut : layers.Where(l => cut.Contains(l) || CellsBeside(box).Any(c => HasTerrain(l, Index(c)))).ToArray();
+        if (beside.Length == 0)
+            throw new CliError($"no layer has terrain in or beside {box}. Pass --to-layer <name>, the layer to cut. Layers with tiles in the box: " +
+                string.Join(", ", layers.Where(l => CellsOf(box).Any(c => l.Gids[Index(c)] != 0)).Select(l => Text.Quote(l.Name)).DefaultIfEmpty("none")));
+
+        var kept = CellsOf(box).Select(Index).Where(i => layers.Any(l => !cut.Contains(l) && HasTerrain(l, i))).ToList();
+        var solid = map.Layers.Except(layers).Where(l => examples.Any(e => e.Layers.Skip(1).Any(o => o.Layer == l.Name)) || CellsOf(box).Any(c => l.Gids[Index(c)] is not 0 and var g && collision.Of(g).Length > 0));
+        foreach (var layer in beside.Concat(solid)) cells.TryAdd(layer.Name, [.. layer.Gids]);
+        foreach (var layer in cut) foreach (var c in CellsOf(box)) cells[layer.Name][Index(c)] = 0;
+        foreach (var layer in solid) foreach (var i in CellsOf(box).Select(Index).Except(kept)) cells[layer.Name][i] = 0;
+        foreach (var layer in beside) FixAround(box, layer.Gids, isCut: true, layer.Name);
+        if (kept.Count > 0) notes.Add($"collision stays where other layers still have terrain; without --to-layer it is cut too:\n{Rows(kept)}");
+
+        bool HasTerrain(Layer layer, int i) => layer.Gids[i] is not 0 and var g && (terrain.IsTerrain(layer, g) || (IsSameTerrain(g) && !terrain.IsScenery(layer, g)));
     }
 
+    IEnumerable<(int X, int Y)> CellsBeside(CellBox box) => Around.SelectMany(a => CellsOf(box).Select(c => (X: c.X + a.X, Y: c.Y + a.Y))).Where(c => !IsIn(box, c.X, c.Y) && IsInMap(c.X, c.Y));
+
     /// <summary>Changes the tiles beside a box to those with one edge more or fewer, where terrain of the same kind has come or gone.</summary>
-    void FixAround(CellBox box, uint[] before, bool isCut)
+    /// <param name="layer">The layer the art is on, if it isn't the examples'.</param>
+    void FixAround(CellBox box, uint[] before, bool isCut, string? layer = null)
     {
+        var art = cells[layer ?? artLayer];
         var unknown = new List<int>();
+        var wasEmpty = CellsOf(box).All(c => before[Index(c)] == 0);
         foreach (var (side, dx, dy) in Around)
             foreach (var (insideX, insideY) in CellsOf(box).Where(c => !IsIn(box, c.X + dx, c.Y + dy) && IsInMap(c.X + dx, c.Y + dy)))
             {
                 var (inside, i) = (Index((insideX, insideY)), Index((insideX + dx, insideY + dy)));
                 // The side of the outer cell that faces the box.
                 var facing = side switch { Sides.Left => Sides.Right, Sides.Right => Sides.Left, Sides.Top => Sides.Bottom, _ => Sides.Top };
-                var tile = Art[i];
-                var (was, now) = (before[inside] != 0, Art[inside] != 0);
-                if (tile == 0 || (isCut ? !was || now : IsSameTerrain(before[inside]))) continue;
-                if (!IsSameTerrain(tile)) { if (isCut) unknown.Add(i); continue; }
-                if (!Fix(i, tile, facing, isCut)) unknown.Add(i);
+                var tile = art[i];
+                if (tile == 0 || (isCut ? art[inside] != 0 : IsSameTerrain(before[inside]))) continue;
+                if (!IsSameTerrain(tile)) { if (isCut && (before[inside] != 0 || wasEmpty)) unknown.Add(i); continue; }
+                if (!Fix(art, i, tile, facing, isCut)) unknown.Add(i);
             }
         if (unknown.Count == 0) return;
         unknown.Sort();
-        notes.Add($"left as they are, since no example has their tile {(isCut ? "with" : "without")} that edge (add a --like block that has it, or set them):\n" +
-            string.Join("\n", unknown.GroupBy(i => map.TileName(Art[i])).Select(g => $"  {g.Key}\n{Rows([.. g])}")));
+        notes.Add($"{Text.Quote(layer ?? artLayer)}: left as they are, since no example has their tile {(isCut ? "with" : "without")} that edge (add a --like block that has it, or set them):\n" +
+            string.Join("\n", unknown.GroupBy(i => map.TileName(art[i])).Select(g => $"  {g.Key}\n{Rows([.. g])}")));
     }
 
-    bool Fix(int i, uint tile, Sides facing, bool edge)
+    bool Fix(uint[] art, int i, uint tile, Sides facing, bool edge)
     {
         var (x, y) = (i % map.Width, i / map.Width);
         Sides actual = 0;
         foreach (var (side, dx, dy) in Around)
-            if (side != facing && IsInMap(x + dx, y + dy) && Art[(y + dy) * map.Width + x + dx] == 0) actual |= side;
+            if (side != facing && IsInMap(x + dx, y + dy) && art[(y + dy) * map.Width + x + dx] == 0) actual |= side;
         if (!edge) actual |= facing;
         foreach (var example in examples)
             // The same tile can be in several places. The one with the edges it has here says the most.
@@ -242,7 +265,7 @@ class BlockPainter
                     : example.Rows.Line(wanted.HasFlag(Sides.Top), wanted.HasFlag(Sides.Bottom), Math.Max(0, row - 1));
                 if (line is not { } to) continue;
                 foreach (var (layer, tiles) in example.Layers)
-                    if (cells[layer][i] == tiles[row * example.Width + column]) cells[layer][i] = isColumn ? tiles[row * example.Width + to] : tiles[to * example.Width + column];
+                    if ((layer == example.Layers[0].Layer ? art : cells[layer]) is var target && target[i] == tiles[row * example.Width + column]) target[i] = isColumn ? tiles[row * example.Width + to] : tiles[to * example.Width + column];
                 return true;
             }
         return false;
@@ -270,6 +293,7 @@ class BlockPainter
         // The art still there tells what collision belongs with it: the same as beside the block where all the art is the same.
         var shared = block.Skip(1).Select(l => l.Layer).ToArray();
         var art = map.Layers.Where(l => l.Name != artLayer && !shared.Contains(l.Name) && l.Element["parallaxx"] is null or "1").Select(l => l.Gids).Append(Art).ToArray();
+        var terrain = new Terrain(map, new Collision(map, CollisionRule.For(map.File, null).Engine, []));
         foreach (var (layer, tiles) in block.Skip(1))
         {
             var (restored, unknown, at) = (new List<int>(), new List<int>(), 0);
@@ -278,13 +302,16 @@ class BlockPainter
                 if (tiles[at++] == 0) continue;
                 var i = Index(c);
                 var beside = new[] { -1, 1 }.Select(step => Beside(c.X, c.Y, step)).OfType<int>().Select(j => cells[layer][j]).Distinct().ToArray();
+                // Terrain that is still seen there keeps the collision it has everywhere else.
+                if (beside.Length != 1 && terrain.ArtLayers.Select(l => (Layer: l, Tile: l.Name == artLayer ? Art[i] : l.Gids[i])).LastOrDefault(t => t.Tile != 0) is ({ } top, var seen)
+                    && terrain.IsTerrain(top, seen) && terrain.UsualOn(map.FindLayer(layer), top, seen) is not 0 and var usual) beside = [usual];
                 if (beside is [var tile]) cells[layer][i] = tile;
                 if (IsIn(next, c.X, c.Y)) continue;
                 if (beside.Length != 1) unknown.Add(i);
                 else if (beside[0] != 0) restored.Add(i);
             }
             if (restored.Count > 0)
-                notes.Add($"{Text.Quote(layer)}: put back under it what the same art has beside it: {string.Join(", ", restored.Select(i => map.TileName(cells[layer][i])).Distinct())}\n{Rows(restored)}");
+                notes.Add($"{Text.Quote(layer)}: put back under it what the same art has elsewhere: {string.Join(", ", restored.Select(i => map.TileName(cells[layer][i])).Distinct())}\n{Rows(restored)}");
             if (unknown.Count > 0) notes.Add($"{Text.Quote(layer)}: can't tell what belongs under it here, so these are empty; check them:\n{Rows(unknown)}");
         }
 

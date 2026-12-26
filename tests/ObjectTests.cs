@@ -30,7 +30,7 @@ public class ObjectTests
             "  5 polygon type=Hill at 0,0 points 0,0 1,0 1,1 rotation 90",
             "    B = 1 (float)",
             "  6 point type=Spawn at 1,1 hidden",
-            "  7 tile one:0 (Solid) at 0,0",
+            "  7 tile one:0 (Solid) at 0,0 cell 0,-1",
             "Other 0 objects"), Cli.Run("objects", map));
         Assert.Equal("Other 0 objects", Cli.Run("objects", map, "--group", "Other"));
         Assert.Equal("no object groups", Cli.Run("objects", SmallMap("L", new uint[6])));
@@ -46,6 +46,30 @@ public class ObjectTests
         var first = Edit(Map("", "1"), "--add", "point", "--group", "G", "--at", "0,0");
         Assert.Equal(Map("  <object id=\"1\" x=\"0\" y=\"0\">\r\n   <point/>\r\n  </object>\r\n", "2"), first);
         Assert.Equal(Map("", "2"), Edit(first, "--remove", "1"));
+    }
+
+    [Fact]
+    public void ATileObjectStandsInItsCell()
+    {
+        const string tile = "  <object id=\"6\" gid=\"3\" x=\"4\" y=\"4\" width=\"2\" height=\"2\"/>\r\n";
+        var added = Edit(Original, "--add", "tile", "--tile", "one:2", "--group", "G", "--cell", "2,1");
+        Assert.Equal(Map(Rectangle + Polygon + tile, "7"), added);
+        Assert.Contains("6 tile one:2 (Door) at 4,4 cell 2,1 size 2,2", Cli.Run("objects", Write(added)));
+        Assert.Equal(added.Replace("x=\"4\" y=\"4\"", "x=\"2\" y=\"2\""), Edit(added, "--set", "6", "--cell", "1,0"));
+        // Other shapes start at the top left corner of the cell, and a point is in its middle.
+        Assert.Equal(Original.Replace("x=\"1\" y=\"2.5\"", "x=\"4\" y=\"2\""), Edit(Original, "--set", "2", "--cell", "2,1"));
+        Assert.Contains("x=\"5\" y=\"3\">", Edit(Original, "--add", "point", "--group", "G", "--cell", "2,1"));
+    }
+
+    [Fact]
+    public void CopiesAnObjectWithAllItHasButItsName()
+    {
+        const string enemy = "  <object id=\"3\" name=\"Bob\" gid=\"2147483650\" x=\"0\" y=\"2\" width=\"2\" height=\"2\">\r\n   <properties>\r\n    <property name=\"Hp\" type=\"int\" value=\"5\"/>\r\n   </properties>\r\n  </object>\r\n";
+        var copy = enemy.Replace("id=\"3\" name=\"Bob\"", "id=\"6\"").Replace("x=\"0\" y=\"2\"", "x=\"4\" y=\"4\"");
+        Assert.Equal(Map(enemy + Rectangle + copy, "7"), Edit(Map(enemy + Rectangle), "--copy", "3", "--cell", "2,1"));
+        Assert.Equal(Map(enemy + copy.Replace("id=\"6\"", "id=\"6\" name=\"Al\"").Replace("\"5\"", "\"9\""), "7"), Edit(Map(enemy), "--copy", "3", "--cell", "2,1", "--name", "Al", "--prop", "Hp=9"));
+        var two = Map(enemy).Replace("</map>", " <objectgroup id=\"2\" name=\"H\"/>\r\n</map>");
+        Assert.EndsWith($" <objectgroup id=\"2\" name=\"H\">\r\n{copy} </objectgroup>\r\n</map>\r\n", Edit(two, "--copy", "3", "--cell", "2,1", "--group", "H"));
     }
 
     [Fact]

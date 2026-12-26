@@ -65,9 +65,6 @@ public class RefusalTests
     public void AnOutputThatIsntATmx() => Refuses("must be a .tmx", "set", map, NewSmallPath(".tsx"), "--layer", "L", "--at", "0,0", "--clear");
 
     [Fact]
-    public void MapsOfDifferentSizesInDiff() => Refuses("differ in size", "diff", map, Level("FieldMap"));
-
-    [Fact]
     public void MalformedXml() => Refuses("malformed XML", "info", Write("<map><layer></map>"));
 
     [Theory]
@@ -84,7 +81,7 @@ public class RefusalTests
         "info", Write(MapXml(LayerXml("L", Empty).Replace(" encoding=\"base64\" compression=\"gzip\"", attributes))));
 
     [Theory]
-    [InlineData("needs --group", "--add", "point", "--at", "1,1"), InlineData("--at is required", "--add", "point", "--group", "G")]
+    [InlineData("needs --group", "--add", "point", "--at", "1,1"), InlineData("--add needs a place", "--add", "point", "--group", "G")]
     [InlineData("takes one of", "--add", "circle", "--group", "G", "--at", "1,1"), InlineData("needs --points", "--add", "polygon", "--group", "G", "--at", "1,1")]
     [InlineData("at least 3 points", "--add", "polygon", "--group", "G", "--at", "1,1", "--points", "0,0 1,1"), InlineData("doesn't apply to a point", "--add", "point", "--group", "G", "--at", "1,1", "--size", "2,2")]
     [InlineData("--points doesn't apply", "--add", "point", "--group", "G", "--at", "1,1", "--points", "0,0 1,1"), InlineData("no object group named X", "--add", "point", "--group", "X", "--at", "1,1")]
@@ -92,6 +89,8 @@ public class RefusalTests
     [InlineData("something to change", "--set", "1"), InlineData("has no size", "--set", "1", "--size", "1,1"), InlineData("has no points", "--set", "2", "--points", "0,0 1,1")]
     [InlineData("template", "--set", "3", "--at", "1,1"), InlineData("custom type", "--set", "2", "--prop", "E=1"), InlineData("not a value for the int", "--set", "2", "--prop", "N=x")]
     [InlineData("not a value for the bool", "--set", "2", "--prop", "B:bool=yes"), InlineData("given twice", "--set", "2", "--prop", "N=1", "--remove-prop", "N"), InlineData("<name>=<value>", "--set", "2", "--prop", "N")]
+    [InlineData("needs --tile", "--add", "tile", "--group", "G", "--cell", "0,0"), InlineData("--tile doesn't apply", "--add", "point", "--group", "G", "--cell", "0,0", "--tile", "one:1")]
+    [InlineData("--copy needs a place", "--copy", "1"), InlineData("not both", "--set", "1", "--at", "1,1", "--cell", "0,0"), InlineData("outside the 3x2 map", "--set", "1", "--cell", "3,0")]
     [InlineData("can't be negative", "--set", "2", "--size", "-1,1"), InlineData("two numbers", "--set", "2", "--at", "1")]
     public void ObjectEditsThatMakeNoSense(string message, params string[] args) => Refuses(message, ["object", Write(MapXml("", "", """
         orientation="orthogonal" infinite="0"

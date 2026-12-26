@@ -149,7 +149,57 @@ public class BlockTests
         // The strip's example is one-way, but the ground beside the pit stays solid.
         Assert.Equal("XXX...JJJ/XXX....../XXX....../XXXX..XXX/XXXX..XXX/XXXX..XXX", Rows(edited, "Collision"));
         Edit("cut", map, "--like 0,0,3,3 --box 4,3,2,3");
-        Assert.EndsWith($"left as they are, since no example has their tile with that edge (add a --like block that has it, or set them):\n  {Land}:10\n    5: 3,6", output);
+        Assert.EndsWith($"Art: left as they are, since no example has their tile with that edge (add a --like block that has it, or set them):\n  {Land}:10\n    5: 3,6", output);
+    }
+
+    [Fact]
+    public void CutsTerrainOnAnotherLayerThanTheExamples()
+    {
+        // The hill in front is the example, but the pit goes through the ground behind it. The background stays, although it has the same tiles.
+        var map = Map(("Back", "eeeeeeeeee/eeeeeeeeee/eeeeeeeeee/eeeeeeeeee"), ("Ground", "........../........../bbbbbbbbbb/eeeeeeeeee"),
+            ("Front", ".abc....../.def....../.def....../.........."), ("Collision", ".XXX....../.XXX....../XXXXXXXXXX/XXXXXXXXXX"));
+        Edit("cut", map, "--like 1,0,3,3 --box 6,2,2,2");
+        Assert.Equal("........../........../bbbbbc..ab/eeeeef..de", Rows(edited, "Ground"));
+        Assert.Equal(".XXX....../.XXX....../XXXXXX..XX/XXXXXX..XX", Rows(edited, "Collision"));
+        Assert.Equal(Rows(map, "Back"), Rows(edited, "Back"));
+        Assert.Equal(Rows(map, "Front"), Rows(edited, "Front"));
+    }
+
+    [Fact]
+    public void CuttingOneLayerKeepsTheCollisionOfTheOther()
+    {
+        Edit("cut", Map(Hill), "--like 1,1,3,3 --box 1,1,3,3 --to-layer Front");
+        Assert.Equal("........../........../........../........../..........", Rows(edited, "Front"));
+        Assert.Equal("........../........../........../XXXXXXXXXX/XXXXXXXXXX", Rows(edited, "Collision"));
+        Assert.Contains("collision stays where other layers still have terrain; without --to-layer it is cut too:\n    3: 1-3", output);
+    }
+
+    [Fact]
+    public void ASecondCutFinishesTheEdges()
+    {
+        // The pit is there already, but the ground beside it has no edges.
+        var map = Map(("Art", "abc...pqk/def....../def....../bbbb..bbb/qqqq..qqq"), ("Collision", "XXX....../XXX....../XXX....../XXXX..XXX/XXXX..XXX"));
+        Edit("cut", map, "--like 0,0,3,3 --box 4,3,2,2");
+        Assert.Equal("abc...pqk/def....../def....../bbbc..abb/qqqq..qqq", Rows(edited, "Art"));
+        Assert.Contains($"Art: left as they are, since no example has their tile with that edge (add a --like block that has it, or set them):\n  {Land}:10\n    4: 3,6", output);
+        Edit("cut", edited, "--like 0,0,3,3 --like 6,0,3,1 --box 4,3,2,2");
+        Assert.Equal("abc...pqk/def....../def....../bbbc..abb/qqqk..pqq", Rows(edited, "Art"));
+    }
+
+    [Fact]
+    public void RefusesACutWithoutTerrain() =>
+        Assert.Contains("no layer has terrain in or beside 6,0,2,1. Pass --to-layer <name>, the layer to cut. Layers with tiles in the box: none", Error("cut", Map(Hill), "--like 1,1,3,3 --box 6,0,2,1"));
+
+    [Fact]
+    public void CheckListsWhereArtAndCollisionDisagree()
+    {
+        // A one-way platform of the ground's inside tile e, an invisible wall at the right, and k as decoration.
+        const string art = "k.abc...../..eee...../bbbbbbbbbb/eeeeeeeeee", back = "~~~~~~~~~~/~~~~~~~~~~/~~~~~~~~~~/~~~~~~~~~~";
+        const string solid = "..JJJ....X/.........X/XXXXXXXXXX/XXXXXXXXXX";
+        string Check(string collision) => Cli.Run("check", Map(("Back", back), ("Art", art), ("Collision", collision)));
+        Assert.StartsWith("collision without terrain: 2 cells\n  0: 9\n  1: 9\ncollision rule: ", Check(solid));
+        Assert.StartsWith($"terrain without collision: 2 cells\n Art {Land}:4 x2\n  3: 6-7\ncollision rule: ", Check("..JJJ...../........../XXXXXXXXXX/XXXXXX..XX"));
+        Assert.StartsWith("art and collision agree\n", Check(solid.Replace(".X/", "../")));
     }
 
     // A solid hill on its own layer that stands in the ground.
@@ -164,7 +214,7 @@ public class BlockTests
         Edit("move", Map(Hill), "--box 1,1,3,3 --to 5,1,4,3");
         Assert.Equal("........../.....abbc./.....deef./.....deef./..........", Rows(edited, "Front"));
         Assert.Equal("........../.....XXXX./.....XXXX./XXXXXXXXXX/XXXXXXXXXX", Rows(edited, "Collision"));
-        Assert.Contains($"Collision: put back under it what the same art has beside it: {Land}:13\n    3: 1-3", output);
+        Assert.Contains($"Collision: put back under it what the same art has elsewhere: {Land}:13\n    3: 1-3", output);
         Assert.DoesNotContain("can't tell", output);
         // Overlapping its old place, without a size.
         Assert.Equal("........../..abc...../..def...../..def...../..........", Rows(Edit("move", Map(Hill), "--box 1,1,3,3 --to 2,1"), "Front"));
@@ -180,6 +230,16 @@ public class BlockTests
         Assert.Equal("........../......XXX./......XXX./X.....XXX./XXXXXXXXXX", Rows(edited, "Collision"));
         Assert.Contains("Collision: can't tell what belongs under it here, so these are empty; check them:\n    3: 1-3", output);
         Assert.Contains("Front: the cells it left are empty. A map doesn't record", output);
+    }
+
+    [Fact]
+    public void PutsBackTheCollisionOfArtThatIsOnlyElsewhere()
+    {
+        // Nothing in row 3 shows what the ground under the hill has, but row 4 does.
+        var map = Map(("Ground", "........../........../........../.kkk....../kkkkkkkkkk"), Hill[1], ("Collision", "........../.XXX....../.XXX....../.XXX....../XXXXXXXXXX"));
+        Edit("move", map, "--box 1,1,3,3 --to 6,0,3,3");
+        Assert.Equal("......XXX./......XXX./......XXX./.XXX....../XXXXXXXXXX", Rows(edited, "Collision"));
+        Assert.DoesNotContain("can't tell", output);
     }
 
     [Fact]

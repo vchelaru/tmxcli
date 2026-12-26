@@ -10,7 +10,7 @@ Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the 
 ## Working rules
 
 - **Collision is usually on a hidden `GameplayLayer`.** `render` leaves it out unless you pass `--hidden` or `--layer GameplayLayer`.
-- **Build terrain as shapes, not tiles.** Find a hill, platform or wall in one of the game's maps and paint more like it: `block --like 17,16,3,3 --box 50,13,6,6` brings the corners, edges and collision. `cut` makes a pit, `move` moves and resizes. `block --help` has a worked example. Needing tile ids or edge positions for terrain means the wrong command.
+- **Build terrain as shapes, not tiles.** Find a hill, platform or wall in one of the game's maps and paint more like it: `block --like 17,16,3,3 --box 50,13,6,6` brings the corners, edges and collision. `cut` makes a pit, `move` moves and resizes. Give a hill a box that reaches the floor, since hills have no bottom edge. `block --help` has a worked example. Needing tile ids or edge positions for terrain means the wrong command.
 - **Keep a shape that may move on a layer of its own**, in front of the ground (`--to-layer`). `move` then leaves the ground whole; a shape painted into the ground's layer leaves a hole.
 - **Move a room with one `copy --all-layers`**, reuse a room under other layer names with `copy --map-layer "Red_*=Blue_*"`, and put a job of several edits in one `batch` file: it writes the map once, or not at all if a line fails. `copy --mirror` turns existing rooms into new ones.
 - **When code shows and hides layers, check every state in one picture**: `render --layers "-Door_*" --view "Closed=+Door_Shut*" --view "Open=+Door_* -Door_Shut*"` titles each one.
@@ -18,6 +18,8 @@ Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the 
 - **To check that a new room end matches an original one**, `diff` the map with itself: `--box` is the original, `--to` the new one, plus `--mirror h` and, when their walls sit on different layers, `--collision`.
 - **To copy how existing art is built, look at `render --ids --box`**, which puts every layer's tile ids and flips on the art, with cell numbers along the edges. Use `tiles` for text you search or compare.
 - **Check every edit** with `diff` against the committed map (`git show HEAD:<path> > old.tmx`) and a `render` you look at.
+- **Run `check` before and after changing terrain** and compare: it lists ground without collision and invisible walls.
+- **Place enemies, doors and other objects by cell**: `object --copy 2 --cell 37,16` adds one more like object 2. `render` draws those that show a tile.
 - **When several tiles share a type**, `set --type` is refused and lists them; pass one with `--tile`.
 - **Tile animations in a `.tsx` belong to `aecli`.** `tmxcli tile` edits only a tile's type, probability and custom properties.
 - **Grow a level on the right and bottom.** Growing the left or top moves the tiles but not what the game places itself, such as entities placed in Glue.

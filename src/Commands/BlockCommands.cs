@@ -18,8 +18,8 @@ static class BlockCommands
     static string CutOut(TmxMap map, Arguments args, MapEditor editor)
     {
         var box = CellBox.Parse(map, args.Require("box"));
-        var painter = new BlockPainter(map, Examples(map, args));
-        painter.Cut(box);
+        var painter = new BlockPainter(map, Examples(map, args), isCut: true);
+        painter.Cut(box, args.Get("to-layer"));
         return painter.Save(editor);
     }
 

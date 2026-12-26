@@ -15,8 +15,17 @@ class Arguments
         // A batch line leaves the paths out.
         if (positionals == 0) syntax = syntax.Replace("tmxcli ", "").Replace(" <in.tmx> <out.tmx>", "");
         var usage = $"\nUsage: {syntax}\nRun \"tmxcli {command} --help\" for details.";
+        var output = "";
         for (var i = 0; i < args.Length; i++)
         {
+            // Where the output's path goes last, it can be an option too.
+            if (args[i] is "--out" or "-o" && syntax.Contains(" <out."))
+            {
+                if (output != "") throw new CliError($"{args[i]} was given more than once");
+                if (i + 1 == args.Length) throw new CliError($"{args[i]} needs a value{usage}");
+                output = args[++i];
+                continue;
+            }
             if (!args[i].StartsWith("--", StringComparison.Ordinal)) { Positional.Add(args[i]); continue; }
             var name = args[i][2..];
             var takesValue = withValue.Split(' ').Contains(name);
@@ -25,6 +34,7 @@ class Arguments
             if (!options.TryGetValue(name, out var values)) options[name] = values = [];
             values.Add(takesValue ? args[++i] : "");
         }
+        if (output != "") Positional.Add(output);
         if (Positional.Count != positionals) throw new CliError($"expected {positionals} argument(s), got {Positional.Count}{usage}");
     }
 

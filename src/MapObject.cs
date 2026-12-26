@@ -46,6 +46,8 @@ record MapObject(XmlElement Group, XmlElement Element)
         if (Element["name"] is { Length: > 0 } name) line += $" name={Text.Quote(name)}";
         if (Type is { Length: > 0 } type) line += $" type={Text.Quote(type)}";
         line += $" at {Num.Format(X)},{Num.Format(Y)}";
+        // The cell of its bottom left corner, which is its place.
+        if (map != null && Shape == "tile") line += $" cell {Math.Floor(X / map.TileWidth)},{Math.Ceiling(Y / map.TileHeight) - 1}";
         if (Width != 0 || Height != 0) line += $" size {Num.Format(Width)},{Num.Format(Height)}";
         if (Points is { } points) line += $" points {points["points"]}";
         if (Number("rotation") != 0) line += $" rotation {Element["rotation"]}";

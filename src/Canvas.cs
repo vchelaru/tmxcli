@@ -39,12 +39,32 @@ class Canvas(TmxMap map, CellBox box)
     public void Draw(Layer layer, bool solid = false)
     {
         var tint = Tint.Of(layer.Element);
-        if (Number(layer, "offsetx", 0) != 0 || Number(layer, "offsety", 0) != 0)
+        if (Number(layer.Element, "offsetx", 0) != 0 || Number(layer.Element, "offsety", 0) != 0)
             throw new CliError($"layer {Text.Quote(layer.Name)} has a pixel offset; rendering offset layers is not supported");
-        var opacity = solid ? 1 : Number(layer, "opacity", 1);
+        var opacity = solid ? 1 : Number(layer.Element, "opacity", 1);
         for (var y = box.Top; y < box.Bottom; y++)
             for (var x = box.Left; x < box.Right; x++)
                 if (layer.Gids[y * map.Width + x] is not 0 and var gid) DrawTile(gid, (x - box.Left) * map.TileWidth, (y - box.Top) * map.TileHeight, opacity, tint);
+    }
+
+    /// <summary>Draws a tile object at its size and rotation, which turns it around its bottom left corner.</summary>
+    public void Draw(MapObject o)
+    {
+        var (width, height) = (o.Width, o.Height);
+        if (width <= 0 || height <= 0) return;
+        var art = new TileArt(map, this, uint.Parse(o.Element["gid"]!));
+        var (tint, opacity) = (Tint.Of(o.Group), Number(o.Group, "opacity", 1));
+        var (left, bottom) = (o.X + Number(o.Group, "offsetx", 0) - box.Left * map.TileWidth, o.Y + Number(o.Group, "offsety", 0) - box.Top * map.TileHeight);
+        var (sin, cos) = Math.SinCos(Number(o.Element, "rotation", 0) * Math.PI / 180);
+        for (var y = 0; y < Height; y++)
+            for (var x = 0; x < Width; x++)
+            {
+                // The middle of the pixel, turned back.
+                var (dx, dy) = (x + 0.5 - left, y + 0.5 - bottom);
+                var (u, v) = ((dx * cos + dy * sin) / width, (dy * cos - dx * sin) / height + 1);
+                if (u >= 0 && v >= 0 && u < 1 && v < 1)
+                    Blend(art.Pixels, art.IndexOf((int)(u * map.TileWidth), (int)(v * map.TileHeight)), (y * Width + x) * 4, opacity, tint);
+            }
     }
 
     /// <summary>The art of one tile, flips applied, drawn in the top left corner.</summary>
@@ -92,26 +112,44 @@ class Canvas(TmxMap map, CellBox box)
         if (x >= 0 && y >= 0 && x < Width && y < Height) color.CopyTo(Pixels.AsSpan((y * Width + x) * 4));
     }
 
-    static double Number(Layer layer, string attribute, double fallback) =>
-        layer.Element[attribute] is { } value ? double.Parse(value, CultureInfo.InvariantCulture) : fallback;
+    static double Number(XmlElement element, string attribute, double fallback) =>
+        element[attribute] is { } value ? double.Parse(value, CultureInfo.InvariantCulture) : fallback;
 
     void DrawTile(uint gid, int left, int top, double opacity, Tint tint)
     {
-        var (tileset, id) = map.TileOf(gid);
-        var details = tileset.Details;
-        var tile = details.FirstFrames.GetValueOrDefault(id, id);
-        var image = ImageOf(tileset);
-        var (tw, th) = (map.TileWidth, map.TileHeight);
-        var (tileX, tileY) = ((int)(tile % details.Columns) * tw, (int)(tile / details.Columns) * th);
-        if (tileX + tw > image.Width || tileY + th > image.Height) throw new CliError($"tile {map.TileName(gid)} is outside its image {details.Image}");
-        for (var y = 0; y < th; y++)
-            for (var x = 0; x < tw; x++)
-            {
-                var sx = (gid & Gid.H) != 0 ? tw - 1 - x : x;
-                var sy = (gid & Gid.V) != 0 ? th - 1 - y : y;
-                if ((gid & Gid.D) != 0) (sx, sy) = (sy, sx);
-                Blend(image.Data, ((tileY + sy) * image.Width + tileX + sx) * 4, ((top + y) * Width + left + x) * 4, opacity, tint);
-            }
+        var art = new TileArt(map, this, gid);
+        for (var y = 0; y < map.TileHeight; y++)
+            for (var x = 0; x < map.TileWidth; x++) Blend(art.Pixels, art.IndexOf(x, y), ((top + y) * Width + left + x) * 4, opacity, tint);
+    }
+
+    /// <summary>Where a tile's pixels are in its tileset's image: its first frame's if it is animated, with its flips.</summary>
+    class TileArt
+    {
+        readonly uint gid;
+        readonly int width, height, left, top, imageWidth;
+
+        public byte[] Pixels { get; }
+
+        public TileArt(TmxMap map, Canvas canvas, uint gid)
+        {
+            this.gid = gid;
+            (width, height) = (map.TileWidth, map.TileHeight);
+            var (tileset, id) = map.TileOf(gid);
+            var details = tileset.Details;
+            var tile = details.FirstFrames.GetValueOrDefault(id, id);
+            var image = canvas.ImageOf(tileset);
+            (left, top) = ((int)(tile % details.Columns) * width, (int)(tile / details.Columns) * height);
+            if (left + width > image.Width || top + height > image.Height) throw new CliError($"tile {map.TileName(gid)} is outside its image {details.Image}");
+            (Pixels, imageWidth) = (image.Data, image.Width);
+        }
+
+        public int IndexOf(int x, int y)
+        {
+            if ((gid & Gid.H) != 0) x = width - 1 - x;
+            if ((gid & Gid.V) != 0) y = height - 1 - y;
+            if ((gid & Gid.D) != 0) (x, y) = (y, x);
+            return ((top + y) * imageWidth + left + x) * 4;
+        }
     }
 
     void Blend(byte[] source, int s, int d, double opacity, Tint tint) =>
