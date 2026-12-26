@@ -109,12 +109,14 @@ static class BlockCommands
         return [.. args.GetAll("like")!.Select(like => new BlockExample(source, CellBox.Parse(source, like, "like"), map, args.GetAll("layer")?.ToArray(), artLayer ?? args.Get("to-layer")))];
     }
 
-    static Sides OpenSides(Arguments args) => (args.Get("open") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Sides.None, (all, side) => all | side switch
+    public static Sides OpenSides(Arguments args) => SidesOf(args, "open");
+
+    public static Sides SidesOf(Arguments args, string option) => (args.Get(option) ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Aggregate(Sides.None, (all, side) => all | side switch
     {
         "left" => Sides.Left,
         "right" => Sides.Right,
         "top" => Sides.Top,
         "bottom" => Sides.Bottom,
-        _ => throw new CliError($"--open takes left, right, top and bottom, separated by commas: {side}"),
+        _ => throw new CliError($"--{option} takes left, right, top and bottom, separated by commas: {side}"),
     });
 }

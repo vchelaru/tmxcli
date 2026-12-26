@@ -7,6 +7,7 @@ class TerrainPainter
 
     readonly TmxMap map;
     readonly TerrainTiles tiles;
+    readonly TerrainDrawing drawing;
     readonly Dictionary<int, char> drawn;
     readonly Dictionary<string, uint[]> cells;
     readonly uint[] old;
@@ -21,7 +22,7 @@ class TerrainPainter
 
     TerrainPainter(TmxMap map, TerrainTiles tiles, TerrainDrawing drawing)
     {
-        (this.map, this.tiles, drawn) = (map, tiles, drawing.Cells);
+        (this.map, this.tiles, this.drawing, drawn) = (map, tiles, drawing, drawing.Cells);
         cells = tiles.Others.Prepend(tiles.Layer).ToDictionary(n => n, n => map.FindLayer(n).Gids.ToArray());
         old = [.. Art];
         before = new(map.Width, map.Height, [.. old.Select(tiles.Has)], [.. old.Select(tiles.SlopeOf)], tiles);
@@ -31,7 +32,8 @@ class TerrainPainter
     public static string Paint(TmxMap map, TerrainTiles tiles, TerrainDrawing drawing, MapEditor editor)
     {
         var painter = new TerrainPainter(map, tiles, drawing);
-        painter.Paint();
+        try { painter.Paint(); }
+        catch (CliError e) when (e is SlopeRefusal or LooseRefusal) { throw new CliError(e.Message + painter.Nearest()); }
         if (painter.Lacking > 0)
         {
             // Another place in the map can have what the example lacks. As few as have everything.
@@ -61,6 +63,14 @@ class TerrainPainter
         }
     }
 
+    /// <summary>A drawing that has tiles, for the message that refuses this one.</summary>
+    string Nearest() => new NearestDrawing(map, drawing, tried =>
+    {
+        var painter = new TerrainPainter(map, tiles, tried);
+        painter.Paint();
+        return [.. painter.missing.Values.SelectMany(m => m)];
+    }).Find() is { } found ? $"\nThe nearest shape that it has tiles for:\n{found.Show()}" : "";
+
     static string Name((CellBox Box, string Layer) place) => $"{place.Box} on {Text.Quote(place.Layer)}";
 
     /// <summary>How much there is that another place in the map may have. A cell without a tile is worse than one whose tile lacks the inner corner.</summary>
@@ -69,19 +79,20 @@ class TerrainPainter
     /// <param name="first">The terrain without the tiles from other places.</param>
     CliError Missing(List<(CellBox Box, string Layer)> used, TerrainTiles first) => new($"{tiles.Name} has no tile for these cells:\n{string.Join("\n", missing.Select(m => $"  {m.Key}\n{Rows(m.Value)}"))}\n" +
         (used.Count == 0 ? "" : $"That is with the tiles from {string.Join(" and ", used.Select(Name))}. ") +
-        $"{tiles.Remedy(missing.Keys.First())}, or draw the shape so that it isn't needed{Beside([.. missing.Values.SelectMany(m => m)])}. \"tmxcli terrain --help\" explains the roles{string.Concat(tiles.LeftOut.Select(l => $"\n{l}"))}" +
+        $"{tiles.Remedy(missing.Keys.First())}, or draw the shape so that it isn't needed{Beside([.. missing.Values.SelectMany(m => m)])}. \"tmxcli terrain --help\" explains the roles{string.Concat(tiles.LeftOut.Select(l => $"\n{l}"))}{Nearest()}" +
         (missing.Keys.Any(k => k.Contains("inner-")) && AsBlocks(first, join: true) is { } blocks ? $"\nWithout those inner corners it can be made of blocks, which get the plain inside there. These lines for \"tmxcli batch\" do that:\n{blocks}" : ""));
 
     /// <summary>Lines that paint the shape as blocks, or null when it has slopes, erases cells or can't be made of any.</summary>
-    string? AsBlocks(TerrainTiles terrain, bool join) => drawn.Values.All(d => d == '#') ? terrain.AsBlocks?.Invoke([.. drawn.Keys], tiles.InUse, join) : null;
+    string? AsBlocks(TerrainTiles terrain, bool join) => drawing.Open == Sides.None && drawn.Values.All(d => d == '#') ? terrain.AsBlocks?.Invoke([.. drawn.Keys], tiles.InUse, join) : null;
 
     void Paint()
     {
         foreach (var (i, what) in drawn) (after.Ground[i], after.Slopes[i]) = (what != '-', 0);
+        after.Open(drawn.Keys, drawing.Open);
         BuildSlopes('/');
         BuildSlopes('\\');
         foreach (var loose in drawn.Keys.Where(i => after.Slopes[i] != 0).SelectMany(i => after.LooseSides(i).Select(d => (Cell: i, Side: d))).GroupBy(l => l.Side))
-            throw new CliError($"these slopes need terrain {SideNames[loose.Key]}, since they are solid there; draw # or another slope next to them:\n{Rows(loose.Select(l => l.Cell))}");
+            throw new LooseRefusal($"these slopes need terrain {SideNames[loose.Key]}, since they are solid there; draw # or another slope next to them:\n{Rows(loose.Select(l => l.Cell))}", [.. loose.Select(l => after.Next(l.Cell, l.Side)).OfType<int>()]);
 
         var touched = drawn.Keys.Concat(drawn.Keys.SelectMany(i => Enumerable.Range(0, 8).Select(d => after.Next(i, d)).OfType<int>())).Distinct().Order().ToArray();
         var unclear = new List<int>();
@@ -204,12 +215,13 @@ class TerrainPainter
                 continue;
             }
             var (left, right, top, bottom) = (slope.Min(c => c.X), slope.Max(c => c.X), slope.Min(c => c.Y), slope.Max(c => c.Y));
-            var sizes = new SortedSet<(int, int)>();
-            Measure((0, h), 1, 1, sizes);
+            var paths = new List<(int X, int Y)[]>();
+            Measure((0, h), [(0, 0)], paths);
+            var sizes = new SortedSet<(int, int)>(paths.Select(p => (p.Max(c => c.X) + 1, 1 - p.Min(c => c.Y))));
             var direction = rises ? "up to the right" : "down to the right";
-            throw new CliError($"{tiles.Name} has no slope tiles that go {direction} over the {slope.Count} {what} at {left},{top}, {right - left + 1} wide and {bottom - top + 1} high. " +
+            throw new SlopeRefusal($"{tiles.Name} has no slope tiles that go {direction} over the {slope.Count} {what} at {left},{top}, {right - left + 1} wide and {bottom - top + 1} high. " +
                 (sizes.Count == 0 ? $"It has none that go {direction} at all" : $"It has them {string.Join(", ", sizes.Select(s => $"{s.Item1} wide and {s.Item2} high"))}; draw one of those, and repeat it a cell further and higher for a longer slope") +
-                $". {tiles.Remedy("slope")}{string.Concat(SlopeGaps.Find([.. choices.Select(c => (map.TileName(c.Gid), tiles.Slopes[c.Gid]))], w, h).Select(g => $"\n{g}"))}");
+                $". {tiles.Remedy("slope")}{string.Concat(SlopeGaps.Find([.. choices.Select(c => (map.TileName(c.Gid), tiles.Slopes[c.Gid]))], w, h).Select(g => $"\n{g}"))}", slope, [.. paths.DistinctBy(p => string.Join(" ", p))]);
 
             List<((int X, int Y) Cell, uint Gid)>? Climb((int X, int Y) cell, (double X, double Y) from, int count)
             {
@@ -238,14 +250,14 @@ class TerrainPainter
             return isSide || isTop ? (exit, isSide, isTop) : null;
         }
 
-        // The sizes of all slopes that the tiles make.
-        void Measure((double X, double Y) from, int wide, int high, SortedSet<(int, int)> sizes)
+        // The cells of all slopes that the tiles make.
+        void Measure((double X, double Y) from, (int X, int Y)[] path, List<(int X, int Y)[]> paths)
         {
             foreach (var c in choices.Where(c => IsClose(tiles.Slopes[c.Gid].Surface!.Value.Low, from)))
                 if (Leave(c.Gid) is var (exit, isSide, isTop))
                 {
-                    if (isSide && isTop) sizes.Add((wide, high));
-                    else Measure(isSide ? (0, exit.Y) : (exit.X, h), wide + (isSide ? 1 : 0), high + (isSide ? 0 : 1), sizes);
+                    if (isSide && isTop) paths.Add(path);
+                    else Measure(isSide ? (0, exit.Y) : (exit.X, h), [.. path, isSide ? (path[^1].X + 1, path[^1].Y) : (path[^1].X, path[^1].Y - 1)], paths);
                 }
         }
     }

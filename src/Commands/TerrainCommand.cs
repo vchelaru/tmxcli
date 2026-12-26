@@ -38,12 +38,13 @@ static class TerrainCommand
         var asUnder = given.Where(g => g.Role.StartsWith("under:", StringComparison.Ordinal)).SelectMany(g => g.Ids.Select(id => (Id: id, Slopes: g.Role[6..].Split(',').Select(file.ParseId).Distinct().Order().ToArray()))).ToArray();
         foreach (var (id, slopes) in editor.Under.Select(u => (u.Key, u.Value)))
         {
-            var wanted = asUnder.FirstOrDefault(u => u.Id == id).Slopes ?? [.. before.GetValueOrDefault(id, []).Except(removed)];
+            var wanted = asUnder.FirstOrDefault(u => u.Id == id).Slopes ?? before.GetValueOrDefault(id, []);
             if (slopes.Except(wanted).ToArray() is { Length: > 0 } more)
                 throw new CliError($"tile {id} would be under {string.Join(",", more)} too, since slopes that share a tile share all of them. Give each slope only tiles that are under the same slopes: --role {id}=under:{string.Join(",", slopes)} if it fits there, or give the other tile to fewer slopes");
             if (wanted.Except(slopes).ToArray() is not { Length: > 0 } fewer) continue;
             if (asUnder.Any(u => u.Id == id)) throw new CliError($"tile {id} can't be under {string.Join(",", wanted)}, since another --role gives {string.Join(",", fewer)} a tile that isn't under all of them, and slopes that share a tile share all of them");
-            output.Add($"{id} is no longer under {string.Join(",", fewer)}, which {(fewer.Length == 1 ? "has" : "have")} other tiles now");
+            foreach (var group in fewer.GroupBy(editor.Slopes.Contains))
+                output.Add($"{id} is no longer under {string.Join(",", group)}, which {(group.Key ? $"{(group.Count() == 1 ? "has" : "have")} other tiles now" : $"{(group.Count() == 1 ? "isn't a slope" : "aren't slopes")} any more")}");
         }
         if (find)
         {

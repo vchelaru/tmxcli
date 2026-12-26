@@ -27,6 +27,14 @@ public class BlockTests : LetterMaps
     }
 
     [Fact]
+    public void LeavesOutTheCollisionOfALedgeBesideTheExample()
+    {
+        var map = Map(("Art", "........../.abc....../.def....../.def....../.ghi....../.........."), ("Coll", "........../.JJJ....../........../...JJJ..../........../.........."));
+        Assert.Equal("........../.JJJ.JJJ../........../...JJJ..../........../..........", Rows(Edit("block", map, "--like 1,1,3,4 --box 5,1,3,4"), "Coll"));
+        Assert.Contains("left out of 1,1,3,4, since most of the block has none there: collision on Coll\n  3: 3", output);
+    }
+
+    [Fact]
     public void HasNoEdgeAtTheMapsBorderUnlessItIsKeptApart()
     {
         Assert.Equal(".....def./.abc.ghi./.def...../.ghi...../........./.........", Rows(Edit("block", Platform(), "--like 1,1,3,3 --box 5,0,3,2"), "Art"));

@@ -13,14 +13,17 @@ class Frame
     /// <summary>How many lines the border has at each side.</summary>
     readonly int left, top, right, bottom;
 
-    public Frame(TmxMap source, IEnumerable<string> layers, bool hasBorder)
+    public Frame(TmxMap source, IEnumerable<string> layers, Sides sides)
     {
         (this.source, whole) = (source, [.. layers.Select(source.FindLayer)]);
-        if (!hasBorder) return;
+        if (sides == Sides.None) return;
         var types = new Terrain(source, new Collision(source, CollisionRule.For(source.File, null).Engine, [])).Types;
         (left, right) = (Thickness(source.Width, source.Height, (x, y) => types[y * source.Width + x]), Thickness(source.Width, source.Height, (x, y) => types[y * source.Width + source.Width - 1 - x]));
         (top, bottom) = (Thickness(source.Height, source.Width, (y, x) => types[y * source.Width + x]), Thickness(source.Height, source.Width, (y, x) => types[(source.Height - 1 - y) * source.Width + x]));
-        if (left + top + right + bottom == 0) throw new CliError($"{source.File} has no border to keep: at no side is a line of cells that is solid nearly all along");
+        (left, top, right, bottom) = (Kept(Sides.Left, left), Kept(Sides.Top, top), Kept(Sides.Right, right), Kept(Sides.Bottom, bottom));
+        if (left + top + right + bottom == 0) throw new CliError($"{source.File} has no border to keep: at none of these sides is a line of cells that is solid nearly all along");
+
+        int Kept(Sides side, int lines) => sides.HasFlag(side) ? lines : 0;
     }
 
     /// <summary>From the edge through the first lines that are mostly solid. What is outside of them, such as a forest behind an invisible wall, counts too.</summary>

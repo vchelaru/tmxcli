@@ -213,8 +213,78 @@ public class TerrainSetTests
         Assert.DoesNotContain("no longer", output);
         Run("terrain", file, "--name", "Moss", "--remove", "5", "--role", "4=under:8,9");
 
+        // A slope that gets another role has no tiles below it any more.
+        Assert.Contains("\n4 is no longer under 8, which isn't a slope any more", Run("terrain", file, "--name", "Moss", "--role", "8=top").Output);
+
         // A tile is in one of the two sets only.
         Assert.Single(Run("terrain", file, "--name", "Moss", "--role", "4=left").Text.Split('\n'), l => l.Contains("tileid=\"4\""));
+    }
+
+    /// <summary>Tiles of 16x16: a slope up of moss on earth and the tile under it, the same down, earth, earth with moss at the top, and tile 1 with moss at its far side and at its bottom.</summary>
+    static string Hills()
+    {
+        var file = NewSmallPath(".tsx");
+        Cli.Run("new-tileset", Png(8 * 16, 16, (px, y) =>
+        {
+            var (tile, x) = (px / 16, px % 16);
+            var deep = tile switch { 0 => x + y - 15, 1 or 6 or 7 => x + y + 1, 2 => y - x, 3 => y + 16 - x, 5 => y, _ => 99 };
+            return deep < 0 ? 0 : deep < 8 || (tile == 6 && x > 12) || (tile == 7 && y > 12) ? Moss : Earth;
+        }), file, "--tile-size", "16,16", "--name", "h");
+        Run("tile", file, "--id", "0", "--polygon", "0,16 16,0 16,16");
+        Run("tile", file, "--id", "2", "--polygon", "0,0 16,16 0,16");
+        return file;
+    }
+
+    [Fact]
+    public void FindsTheTilesUnderSlopesByTheirEdges()
+    {
+        var file = Hills();
+        var found = Run("terrain", file, "--name", "Moss", "--box", "0,0,7,1", "--fill", "4").Output;
+        Assert.Contains("\n1 under 0 (their edges go on in it)", found);
+        Assert.Contains("\n3 under 2 (their edges go on in it)", found);
+        Assert.DoesNotContain("under:", found);
+
+        // Wrong ones are named, and found again.
+        Run("terrain", file, "--name", "Moss", "--remove", "1", "--role", "3=under:0");
+        Assert.Contains("these don't fit the art of the slope above them: 3 under 0. --find-under", Cli.Run("terrain", file));
+        Assert.Contains("no tile yet for: under:2, whose art looks cut off", Cli.Run("terrain", file));
+        found = Run("terrain", file, "--name", "Moss", "--find-under").Output;
+        Assert.Contains("\n1 under 0 ", found);
+        Assert.Contains("\n3 under 2 ", found);
+        Assert.DoesNotContain("don't fit", found);
+        // One whose far side or bottom isn't plain doesn't fit, since plain ground is there.
+        var other = Hills();
+        Assert.DoesNotContain("under 0", Run("terrain", other, "--name", "Moss", "--id", "0", "--id", "6", "--id", "7", "--id", "4", "--fill", "4").Output);
+        // What was given by hand stays.
+        Assert.Contains("\n6 under 0\n", Run("terrain", file, "--name", "Moss", "--find-under", "--role", "6=under:0").Output);
+        Assert.Contains("  under 0: 6", Cli.Run("terrain", file));
+        Assert.Contains("has no slopes yet", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Sand", "--find-under")).Message);
+    }
+
+    [Fact]
+    public void ListsTheTerrainsOfATileset()
+    {
+        var file = Hills();
+        Assert.Equal("no terrains", Cli.Run("terrain", file));
+        Run("terrain", file, "--name", "Moss", "--role", "4=fill", "--role", "5=top", "--role", "0=slope");
+        Assert.StartsWith("Moss: 2 tiles, 1 slope tiles\n  fill: 4\n  top: 5\n  slope: 0\nno tile yet for: ", Cli.Run("terrain", file));
+        Assert.Contains("no terrain named Sand. Terrains: Moss", Assert.Throws<CliError>(() => Cli.Run("terrain", file, "--name", "Sand")).Message);
+        Assert.Contains("--role changes the tileset; give the path", Assert.Throws<CliError>(() => Cli.Run("terrain", file, "--name", "Moss", "--role", "1=left")).Message);
+    }
+
+    [Fact]
+    public void NamesASlopeWhoseShapeIsAFewPixelsOff()
+    {
+        var file = Hills();
+        Run("terrain", file, "--name", "Moss", "--box", "0,0,7,1", "--fill", "4");
+        Assert.DoesNotContain("pixels off", Cli.Run("tileset", file));
+        Run("tile", file, "--id", "0", "--polygon", "0,14 16,0 16,16 0,16");
+        const string off = "0 is 2 pixels off at its left side: its surface is at y 14, and what it could join is at 16. Correct its --polygon";
+        Assert.Contains($"\nslope {off}", Cli.Run("tileset", file));
+        Assert.DoesNotContain("pixels off", Cli.Run("tileset", file, "--id", "2"));
+        var map = NewSmallPath();
+        Cli.Run("new-map", map, "--size", "6,4", "--tileset", file, "--layer", "A");
+        Assert.Contains($":{off}", Assert.Throws<CliError>(() => Cli.Run("paint", map, NewSmallPath(), "--terrain", "Moss", "--at", "1,2", "--draw", "/##|###")).Message);
     }
 
     [Fact]

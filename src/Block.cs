@@ -35,6 +35,8 @@ class BlockExample
     public string ArtLayer { get; }
     /// <summary>Layers with something in the box that isn't part of the block.</summary>
     public string[] Unused { get; }
+    /// <summary>What was taken for a part of other terrain, for the output.</summary>
+    public List<string> Stray { get; } = [];
     /// <summary>Whether it has collision of its own and isn't drawn on ground that goes on around it, as a hill or platform.</summary>
     public bool IsSolidGround { get; }
     public BlockAxis Columns { get; }
@@ -68,6 +70,14 @@ class BlockExample
         ArtLayer = art.Name;
         IsSolidGround = others.Length > 0 && BlockPainter.CellsBeside(source, box).Any(c => art.Gids[c.Y * source.Width + c.X] == 0);
         Layers = [.. others.Prepend(art).Select(l => (l == art ? artLayer ?? l.Name : l.Name, CellsOf(l).Select(g => target.Convert(source, g)).ToArray()))];
+        // Collision of other terrain that touches the block, such as a ledge beside it, isn't the block's. A side or the inside has it when most of its cells do.
+        foreach (var (layer, cells) in Layers.Skip(1))
+        {
+            var stray = Enumerable.Range(box.Width, cells.Length - box.Width).GroupBy(i => i % box.Width == 0 ? 0 : i % box.Width == box.Width - 1 ? 1 : i / box.Width == box.Height - 1 ? 2 : 3)
+                .Where(part => part.Count(i => cells[i] != 0) * 2 < part.Count()).SelectMany(part => part.Where(i => cells[i] != 0)).ToArray();
+            if (stray.Length > 0) Stray.Add($"left out of {box}, since most of the block has none there: collision on {Text.Quote(layer)}\n{string.Join("\n", CellList.Lines(source.Width, [.. stray.Select(i => (box.Top + i / box.Width) * source.Width + box.Left + i % box.Width)]))}");
+            foreach (var i in stray) cells[i] = 0;
+        }
         if (Layers.GroupBy(l => l.Layer).Any(g => g.Count() > 1)) throw new CliError($"--to-layer {artLayer} already gets another part of the block");
         Unused = [.. source.Layers.Where(l => l != art && !others.Contains(l) && CellsOf(l).Any(g => g != 0)).Select(l => l.Name)];
         Columns = new(box.Width, (a, b) => Enumerable.Range(0, box.Height).All(row => Layers.All(l => l.Cells[row * box.Width + a] == l.Cells[row * box.Width + b])));
@@ -128,6 +138,7 @@ class BlockPainter
         artLayer = examples[0].Layers[0].Layer;
         if (!isCut && examples.FirstOrDefault(e => e.Layers[0].Layer != artLayer) is { } other)
             throw new CliError($"the example blocks are on different layers, {Text.Quote(artLayer)} and {Text.Quote(other.Layers[0].Layer)}; pass --to-layer <name>, the layer to paint on");
+        notes.AddRange(examples.SelectMany(e => e.Stray));
         cells = examples.SelectMany(e => e.Layers).Select(l => l.Layer).Distinct().ToDictionary(n => n, n => map.FindLayer(n).Gids.ToArray());
     }
 

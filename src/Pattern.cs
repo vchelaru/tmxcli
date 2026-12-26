@@ -56,6 +56,9 @@ static class Pattern
     /// <summary>Tiles that are on both sides of the place but not in the new cells, although these are long enough to have them. The whole line counts, so a mark that comes far apart is found.</summary>
     public static uint[] Lacking(uint[] line, int at, uint[] cells)
     {
+        // What stands at both ends of the line, as the walls of a room, goes on around the new cells.
+        var (first, last) = (Array.FindIndex(line, cells.Contains), Array.FindLastIndex(line, cells.Contains));
+        if (first >= 0 && first < at && last >= at) (line, at) = (line[first..(last + 1)], at - first);
         var ahead = line[at..].ToHashSet();
         return [.. line[..at].Distinct().Where(t => t != 0 && !cells.Contains(t) && ahead.Contains(t)
             && Array.IndexOf(line, t, at) - Array.LastIndexOf(line, t, at - 1) <= FarReach)];

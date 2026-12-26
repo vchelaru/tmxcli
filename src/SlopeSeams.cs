@@ -24,7 +24,7 @@ class SlopeSeams
     }
 
     /// <summary>The slopes that look cut off above the plain inside.</summary>
-    public uint[] Cut => [.. plain.Where(p => p.Value > Good).Select(p => p.Key).Order()];
+    public uint[] Cut => [.. plain.Where(p => p.Value > Fair).Select(p => p.Key).Order()];
 
     public bool IsBad(uint slope, uint tile) => slopes.ContainsKey(slope) && Of(slope, tile) > Fair;
 
@@ -32,7 +32,7 @@ class SlopeSeams
     public IEnumerable<(uint[] Slopes, uint[] Tiles, bool IsSure)> Find(IEnumerable<uint> wanted, uint[] candidates)
     {
         var fits = wanted.Where(plain.ContainsKey).Select(s => (Slope: s, Seams: candidates.Select(c => (Tile: c, Seam: Of(s, c))).OrderBy(c => c.Seam).ThenBy(c => c.Tile).ToArray()))
-            .Where(f => f.Seams.Length > 0 && f.Seams[0].Seam <= Fair && f.Seams[0].Seam < 0.6 * plain[f.Slope]).ToArray();
+            .Where(f => f.Seams.Length > 0 && f.Seams[0].Seam <= Fair).ToArray();
         var taken = fits.Select(f => f.Seams[0].Tile).ToHashSet();
         foreach (var group in fits.GroupBy(f => f.Seams[0].Tile))
         {

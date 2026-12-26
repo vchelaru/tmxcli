@@ -186,7 +186,7 @@ class TerrainTiles
         var same = source.Tilesets.FirstOrDefault(t => t.Key == tileset.Key) ?? source.Tilesets.FirstOrDefault(tileset.IsCopyOf);
         var used = source.Layers.Select(l => (Layer: l, Cells: same == null ? [] : Enumerable.Range(0, l.Gids.Length).Where(i => IdAt(l, i) is { } id && result.members.Contains(map.GidOf(tileset, id))).ToArray()))
             .Where(l => l.Cells.Length > 0).OrderByDescending(l => l.Cells.Length).ToArray();
-        result.Layer = toLayer ?? (used.Length > 0 ? used[0].Layer.Name : throw new CliError($"{source.File} has no {result.Name} yet, which would show the layer it goes on; pass --to-layer <name>. Layers: {string.Join(", ", map.Layers.Select(l => Text.Quote(l.Name)))}"));
+        result.Layer = toLayer ?? (used.Length > 0 ? used[0].Layer.Name : map.Layers is [var only] ? only.Name : throw new CliError($"{source.File} has no {result.Name} yet, which would show the layer it goes on; pass --to-layer <name>. Layers: {string.Join(", ", map.Layers.Select(l => Text.Quote(l.Name)))}"));
         var (art, cells) = used.FirstOrDefault();
         if (art == null)
         {
@@ -313,8 +313,8 @@ class TerrainTiles
             // By the open sides, those below the top that mostly have nothing on this layer. What one of them has belongs to other terrain there.
             var bare = level.Where(s => !s.Role.Open.HasFlag(Sides.Top) && TypeOn(layer, top[s.Cell]) == kinds[layer.Name]).GroupBy(s => s.Role.Open)
                 .ToDictionary(g => g.Key, g => g.Count(s => layer.Gids[s.Cell] != 0) * 2 < g.Count());
-            // Collision along the walls can be in the corners inside too.
-            if (bare.Any(b => b.Key != Sides.None && !b.Value)) bare.Remove(Sides.None);
+            // Collision that is along the walls can be in the corners inside too.
+            if (bare.Where(b => b.Key is Sides.Left or Sides.Right).ToArray() is { Length: > 0 } walls && walls.All(w => !w.Value)) bare.Remove(Sides.None);
             foreach (var (role, tiles) in byRole)
                 if (bare.GetValueOrDefault(role.Open)) tiles[l] = 0;
         }
