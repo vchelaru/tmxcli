@@ -143,8 +143,8 @@ static class Help
                               Put it in single quotes. Side by side, // is one gentle slope of two cells, if the terrain has tiles for that. Go on
                               in the next row up for a longer slope. A slope needs terrain below it and at its high end.
             --at x,y          The cell of the drawing's top left character.
-            --profile <steps> Instead of a drawing, the surface of wide ground from left to right: 'flat 4, up 2 over 8, flat 4, down 2 over 2, gap 3,
-                              flat 2, down 1, flat 5'. "up 2 over 8" is a slope 2 cells high and 8 wide, "down 1" a wall, "gap 3" a pit. --at is the
+            --profile <steps> Instead of a drawing, the surface of wide ground from left to right: 'flat 4, up 2 over 4, flat 4, down 2 over 2, gap 3,
+                              flat 2, down 1, flat 5'. "up 2 over 4" is a slope 2 cells high and 4 wide, "down 1" a wall, "gap 3" a pit. --at is the
                               ground's first top cell. The ground is filled down to the bottom of the map. Ground of the same terrain that is
                               higher than the surface or in a gap is cleared. What hangs above it, such as a platform or a ceiling, stays. A
                               wall of the same terrain that stands on the surface goes too, so leave its columns out of the steps.
@@ -162,7 +162,7 @@ static class Help
             {{Coords}}
             {{Output}}
             """,
-            "tmxcli paint Beach.tmx Beach.tmx --terrain Sand --to-layer Ground --at 10,8 --draw '.###.|#####|##.##'"),
+            "tmxcli paint Beach.tmx Beach.tmx --terrain Sand --to-layer Ground --at 10,8 --draw '.###.|#####|#####|.###.'"),
         new("move",
             "Move a box of one or several layers",
             "tmxcli move <in.tmx> <out.tmx> --layer <name>... --box x,y,w,h --to x,y",
