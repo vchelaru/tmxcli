@@ -50,6 +50,13 @@ class TsxFile
 
     public IEnumerable<uint> IdsIn(CellBox box) => from y in Enumerable.Range(box.Top, box.Height) from x in Enumerable.Range(box.Left, box.Width) let id = (uint)(y * Columns + x) where id < Count select id;
 
+    /// <summary>A tile that can be mirrored: 142, 142/H, 142/V or 142/HV.</summary>
+    public uint ParseTile(string text)
+    {
+        if (text.Split('/') is not [var id, var letters]) return ParseId(text);
+        return ParseId(id) | letters.ToUpperInvariant() switch { "H" => Gid.H, "V" => Gid.V, "HV" or "VH" => Gid.H | Gid.V, _ => throw new CliError($"a mirrored tile is written {id}/H, {id}/V or {id}/HV: {text}") };
+    }
+
     public uint ParseId(string id) => uint.TryParse(id, out var parsed) && parsed < Count ? parsed : throw new CliError($"expected a tile id from 0 to {Count - 1}: {id}");
 }
 

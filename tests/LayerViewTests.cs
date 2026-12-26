@@ -28,12 +28,12 @@ public class LayerViewTests
     [Fact]
     public void ViewsStartFromLayersAndGetTitles()
     {
-        var output = Cli.Run("render", map, png, "--scale", "4", "--layers", "-Boots_B", "--view", "First", "--view", "Two (b)=-Boots_A", "--view", "3=+Old*");
+        var output = Cli.Run("render", map, png, "--scale", "4", "--layers", "-Boots_B", "--view", "First", "--view", "Two (b)=-Boots_A", "--view", "3 x=5=+Old*");
         var image = ReadPng(png);
         // 24x16 pictures under titles of 60 pixels; the widest title is 7 characters of 6 dots of 6 pixels, less the last gap.
         const int cell = 246, row = 60 + 16;
-        Assert.Equal($"{24 + cell + 24}x{24 + 3 * (row + 24)}, 1 views per row:\n  First\n  Two (b)\n  3", output);
-        foreach (var (i, title, gray) in new[] { (0, "First", 2), (1, "Two (b)", 0), (2, "3", 10) })
+        Assert.Equal($"{24 + cell + 24}x{24 + 3 * (row + 24)}, 1 views per row:\n  First\n  Two (b)\n  3 x=5", output);
+        foreach (var (i, title, gray) in new[] { (0, "First", 2), (1, "Two (b)", 0), (2, "3 x=5", 10) })
         {
             var top = 24 + i * (row + 24);
             Assert.Equal(gray, image.Data[((top + 60) * image.Width + 24) * 4]);
@@ -66,7 +66,7 @@ public class LayerViewTests
     }
 
     [Theory]
-    [InlineData("no layer matches Boot_*. Layers: Base", "--layers", "-Boot_*"), InlineData("no layer matches Boots_A*A", "--layers", "-Boots_A*A"), InlineData("no layer matches Boots*x*_B", "--layers", "-Boots*x*_B"), InlineData("no layer matches X", "--view", "a=+X"), InlineData("expected +<layer>, -<layer> or =<layer>, got Base", "--layers", "Base")]
+    [InlineData("no layer matches Boot_*. Layers: Base", "--layers", "-Boot_*"), InlineData("no layer matches Boots_A*A", "--layers", "-Boots_A*A"), InlineData("no layer matches Boots*x*_B", "--layers", "-Boots*x*_B"), InlineData("no layer matches X", "--view", "a=+X"), InlineData("expected +<layer>, -<layer> or =<layer> for each. A title that has", "--view", "x=5, hill"), InlineData("no layer matches X", "--view", "x=5, y==X"), InlineData("expected +<layer>, -<layer> or =<layer>, got Base", "--layers", "Base")]
     [InlineData("needs a title", "--view", "=-Base"), InlineData("can't be combined", "--layer", "Base", "--view", "a"), InlineData("doesn't apply to --ids", "--ids", "--view", "a")]
     public void Refuses(string message, params string[] options) => Assert.Contains(message, Refusal(options));
 }

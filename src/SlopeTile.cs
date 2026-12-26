@@ -12,8 +12,11 @@ class SlopeTile
     /// <summary>The surface's lower and higher end in pixels, Y down. X counts from the lower side of the cell. Null when it isn't sloped ground, such as a ceiling.</summary>
     public ((double X, double Y) Low, (double X, double Y) High)? Surface { get; }
 
+    public TileShape Shape { get; }
+
     public SlopeTile(TileShape shape, int width, int height)
     {
+        Shape = shape;
         double w = width, h = height;
         (double X, double Y)[] corners = [(w, 0), (w, h), (0, h), (0, 0)];
         // A corner is solid when a point just inside the cell is, but the tip of a slope that only touches it isn't.

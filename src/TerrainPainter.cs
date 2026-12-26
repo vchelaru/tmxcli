@@ -15,6 +15,10 @@ class TerrainPainter
     readonly Dictionary<string, List<int>> missing = [];
     /// <summary>The cells that got a tile without the inner corner.</summary>
     readonly List<int> plain = [];
+    /// <summary>The cells that got a mirrored tile, since no plain one fits, with their roles.</summary>
+    readonly Dictionary<int, TerrainRole> mirrored = [];
+    /// <summary>The cells where hardly any of the terrain is seen.</summary>
+    int[] thin = [];
     readonly List<string> notes = [];
     readonly TerrainField before, after;
 
@@ -70,13 +74,13 @@ class TerrainPainter
     {
         var painter = new TerrainPainter(map, tiles, _ => tried);
         painter.Paint();
-        return [.. painter.missing.Values.SelectMany(m => m)];
+        return [.. painter.missing.Values.SelectMany(m => m), .. painter.thin];
     }).Find() is { } found ? $"\nThe nearest shape that it has tiles for, instead of --draw, --profile, --box and --erase:\n{found.Show()}" : "";
 
     static string Name((CellBox Box, string Layer) place) => $"{place.Box} on {Text.Quote(place.Layer)}";
 
     /// <summary>How much there is that another place in the map may have. A cell without a tile is worse than one whose tile lacks the inner corner.</summary>
-    int Lacking => missing.Values.Sum(m => m.Count) * map.Width * map.Height + plain.Count;
+    int Lacking => missing.Values.Sum(m => m.Count) * map.Width * map.Height * 2 + plain.Count + mirrored.Count;
 
     /// <param name="first">The terrain without the tiles from other places.</param>
     CliError Missing(List<(CellBox Box, string Layer)> used, TerrainTiles first) => new($"{tiles.Name} has no tile for these cells:\n{string.Join("\n", missing.Select(m => $"  {m.Key}\n{Rows(m.Value)}"))}\n" +
@@ -105,9 +109,12 @@ class TerrainPainter
             var was = before.Ground[i] && before.Slopes[i] == 0 ? before.NeedAt(i) : (TerrainNeed?)null;
             if (!isDrawn && was == need && !IsApart(i, need.Role)) continue;
             SetCompanions(i, tiles.CompanionsOf(need.Role), isDrawn ? null : tiles.CompanionsOf(was!.Value.Role));
-            var choices = BestFor(tiles.For(need, out var withoutCorner), i);
+            var choices = BestFor(tiles.For(need, out var withoutCorner, out var isMirrored), i);
             if (withoutCorner && choices.Count > 0) plain.Add(i);
-            if (new[] { 0, 2, 4, 6 }.Any(d => tiles.IsUnclear(need.Role, d) && after.Next(i, d) is { } next && old[next] == 0)) unclear.Add(i);
+            var sides = new[] { 0, 2, 4, 6 }.Where(d => !need.Role.Reaches(d) && after.Next(i, d) is { } next && old[next] == 0).ToArray();
+            if (choices.Count > 0 && sides.Select(d => tiles.InTheOpen(need.Role, d, old, after.Next(i, d)!.Value)).FirstOrDefault(o => o.Count > 0) is { } inTheOpen) (choices, isMirrored) = (BestFor(inTheOpen, i), true);
+            else if (sides.Any(d => tiles.IsUnclear(need.Role, d))) unclear.Add(i);
+            if (isMirrored) mirrored[i] = need.Role;
             if (choices.Any(c => c.Gid == old[i])) continue;
             if (choices.Count == 0) (missing.TryGetValue($"{need}", out var list) ? list : missing[$"{need}"] = []).Add(i);
             else Art[i] = Pick(choices, i);
@@ -119,6 +126,8 @@ class TerrainPainter
             Art[i] = after.Slopes[i];
         }
         Erase();
+        thin = tiles.Thin.Find(after, Art, drawn.Keys);
+        if (thin.Length > 0) notes.Add($"hardly any of the terrain is seen here, since its edge tiles are mostly the ground around it; look, and make it a row or column thicker there or leave it out:\n{Rows(thin)}");
 
         // What the erased cells got is the ground around the terrain.
         var erased = drawn.Where(d => d.Value == '-').Select(d => d.Key).ToHashSet();
@@ -137,6 +146,7 @@ class TerrainPainter
         if (behind.Length > 0) notes.Add($"what is on {string.Join(" and ", behind.Select(l => Text.Quote(l.Name)))} stays in front of it here:\n{Rows(behind.SelectMany(l => l.Cells))}");
         if (plain.Count > 0) notes.Add($"it has no tiles for inner corners, so these got the tile without one:\n{Rows(plain)}" +
             (tiles.Seams.Count > 0 && AsBlocks(tiles, join: false) is { } blocks ? $"\nthe example has separate blocks there instead, each with its own edges, as at {tiles.Seams[0] % map.Width},{tiles.Seams[0] / map.Width}. These lines for \"tmxcli batch\" paint the shape that way:\n{blocks}" : ""));
+        if (mirrored.Count > 0) notes.Add($"no plain tile fits here, so these got mirrored ones, {tiles.MirrorReason}:\n{string.Join("\n", mirrored.GroupBy(m => (m.Value, Art[m.Key])).Select(g => $"  {map.TileName(g.Key.Item2)} for {g.Key.Value}\n{Rows(g.Select(m => m.Key))}"))}");
         if (unclear.Count > 0) notes.Add($"the example shows these edges only against other tiles, so they may not look like an edge here; check them, or add a --like that has them in the open:\n{Rows(unclear)}");
         if (WithOtherCollision() is { Length: > 0 } others) notes.Add($"the same terrain with other collision is beside it here. The art joins, so no edge is seen where the collision changes; to keep the two apart, paint on another layer with --to-layer:\n{Rows(others)}");
         var broken = touched.Where(i => !drawn.ContainsKey(i) && after.LooseSides(i).Except(before.LooseSides(i)).Any()).ToArray();
@@ -229,7 +239,7 @@ class TerrainPainter
             var direction = rises ? "up to the right" : "down to the right";
             throw new SlopeRefusal($"{tiles.Name} has no slope tiles that go {direction} over the {slope.Count} {what} at {left},{top}, {right - left + 1} wide and {bottom - top + 1} high. " +
                 (sizes.Count == 0 ? $"It has none that go {direction} at all" : $"It has them {string.Join(", ", sizes.Select(s => $"{s.Item1} wide and {s.Item2} high"))}; draw one of those, and repeat it a cell further and higher for a longer slope") +
-                $". {tiles.Remedy("slope")}{string.Concat(SlopeGaps.Find([.. choices.Select(c => (map.TileName(c.Gid), tiles.Slopes[c.Gid]))], w, h).Select(g => $"\n{g}"))}", slope, [.. paths.DistinctBy(p => string.Join(" ", p))]);
+                $". {tiles.Remedy("slope")}{string.Concat(SlopeGaps.Find([.. choices.Select(c => (map.TileName(c.Gid), Gid.FlipsOf(c.Gid) == 0 && map.TileOf(c.Gid).Tileset is { Source: not null } set ? SlopeGaps.PathFor(set.Details.File) : null, map.TileOf(c.Gid).Id, tiles.Slopes[c.Gid]))], w, h).Select(g => $"\n{g}"))}", slope, [.. paths.DistinctBy(p => string.Join(" ", p))]);
 
             List<((int X, int Y) Cell, uint Gid)>? Climb((int X, int Y) cell, (double X, double Y) from, int count)
             {

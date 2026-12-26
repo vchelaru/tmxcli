@@ -24,7 +24,8 @@ record CollisionShape(string Type, (double X, double Y)[] Points)
 /// FlatRedBall 2 (TileMapCollisions): each tile has its own shapes, or fills the whole cell when it has none.
 /// </summary>
 /// <param name="extra">Types that the game makes collision from although their names don't tell.</param>
-class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra)
+/// <param name="fillsUnsupported">Whether a shape that isn't supported, such as a circle, counts as the whole cell. Otherwise it is refused.</param>
+class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra, bool fillsUnsupported = false)
 {
     /// <summary>The types with shapes, and the shapes of each tile that has them, by gid without flips.</summary>
     readonly HashSet<string> shapedTypes = [.. map.Tilesets.SelectMany(t => t.Details.Objects.Keys.Select(id => t.Details.Types.GetValueOrDefault(id))).OfType<string>()];
@@ -107,10 +108,10 @@ class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra)
         }
     }
 
-    static IEnumerable<(double X, double Y)> PointsOf(MapObject o, string tile)
+    IEnumerable<(double X, double Y)> PointsOf(MapObject o, string tile)
     {
         if (o.Shape is not ("rectangle" or "polygon") || o.Element["rotation"] is not (null or "0"))
-            throw new CliError($"tile {tile} has a collision shape that is not a plain rectangle or polygon ({o.Describe()}); only those are supported");
+            return fillsUnsupported ? Rectangle(0, 0, map.TileWidth, map.TileHeight) : throw new CliError($"tile {tile} has a collision shape that is not a plain rectangle or polygon ({o.Describe()}); only those are supported");
         return o.Points is { } points ? MapObject.ParsePoints(points["points"]!).Select(p => (o.X + p.X, o.Y + p.Y)) : Rectangle(o.X, o.Y, o.Width, o.Height);
     }
 
