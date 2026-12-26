@@ -33,6 +33,15 @@ public class ObjectNameTests
     }
 
     [Fact]
+    public void CopiesFromAnotherMapCanShareANameAmongThemselves()
+    {
+        string[] copy = ["--from", shared, "--layer", "L", "--box", "0,0,1,1", "--to", "0,0", "--objects"];
+        var empty = Map("", "");
+        Assert.EndsWith("names that other objects have too: Door on object 1 in A, object 2 in B", Cli.Run(["copy", empty, output, .. copy]));
+        Assert.EndsWith("names that other objects have too: Door on object 1 in A, object 6 in A, object 7 in B", Cli.Run(["copy", map, output, .. copy]));
+    }
+
+    [Fact]
     public void InfoListsNamesUsedMoreThanOnce()
     {
         Assert.EndsWith("object names used more than once\n  Door on object 1 in A, object 3 in B", Cli.Run("info", shared));

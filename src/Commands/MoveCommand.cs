@@ -13,15 +13,25 @@ static class MoveCommand
         new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(map);
 
         var cells = new List<KeyValuePair<string, uint[]>>();
+        var notes = new List<string>();
         foreach (var layer in layers)
         {
             var gids = layer.Gids.ToArray();
             foreach (var (x, y) in box.Cells) gids[y * map.Width + x] = 0;
+            var replaced = new List<uint>();
             foreach (var (x, y) in box.Cells)
-                if (layer.Gids[y * map.Width + x] is not 0 and var gid) gids[(y - box.Top + toY) * map.Width + x - box.Left + toX] = gid;
+            {
+                var gid = layer.Gids[y * map.Width + x];
+                if (gid == 0) continue;
+                var target = (y - box.Top + toY) * map.Width + x - box.Left + toX;
+                if (gids[target] != 0 && gids[target] != gid) replaced.Add(gids[target]);
+                gids[target] = gid;
+            }
+            if (replaced.Count > 0) notes.Add($"{Text.Quote(layer.Name)}: {CellList.Replaced(map, [.. replaced])}");
             cells.Add(new(layer.Name, gids));
         }
         var objects = map.Objects.Where(o => o.IsIn(map, box)).Select(o => o.Id).ToArray();
-        return editor.SetCells(cells) + (objects.Length == 0 ? "" : $"\nobjects in the box were not moved: {string.Join(", ", objects)}; \"object --set\" moves one");
+        if (objects.Length > 0) notes.Add($"objects in the box were not moved: {string.Join(", ", objects)}; \"object --set\" moves one");
+        return string.Join("\n", notes.Prepend(editor.SetCells(cells)));
     }
 }

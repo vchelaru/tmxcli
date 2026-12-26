@@ -168,9 +168,10 @@ static class Help
             "tmxcli move <in.tmx> <out.tmx> --layer <name>... --box x,y,w,h --to x,y",
             $$"""
             Does what cutting a selection and pasting it does in Tiled: the box is emptied, and its filled cells are put down with the
-            top-left cell at --to. Empty cells of the box leave what is there. Prints the cells changed per layer.
+            top-left cell at --to. Empty cells of the box leave what is there. Prints the cells changed and the other
+            tiles that were replaced, per layer.
             --layer <name>    Repeat for more.
-            Objects stay; those in the box are named. "tmxcli object --set" moves one.
+            Objects stay; those that are in the box, also partly, are named. "tmxcli object --set" moves one.
             {{Coords}}
             {{Output}}
             """,
@@ -184,7 +185,7 @@ static class Help
             --layer <name>       Repeat for more. Each is written to the layer of the same name.
             --all-layers         Every tile layer of the map the box is read from, hidden ones such as GameplayLayer included. The
                                  command fails if <in.tmx> lacks one of the layers.
-            --objects            Copy the objects in the box too. Copies get new ids and keep their names. Not with --mirror.
+            --objects            Copy the objects that are in the box too, also partly. Copies get new ids and keep their names. Not with --mirror.
             --to-layer <name>    Layer to write instead. Only with a single --layer.
             --map-layer <from>=<to>
                                  Write layer <from> to layer <to>. One * in both stands for the same text: "Boots_*=Helmets_*" writes

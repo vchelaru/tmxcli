@@ -67,7 +67,7 @@ class TerrainPainter
             if (what == '-' && before.Ground[i]) art[i] = 0;
 
         var covered = drawn.Keys.Where(i => after.Ground[i] && old[i] != 0 && !before.Ground[i]).ToArray();
-        if (covered.Length > 0) notes.Add($"replaced {covered.Length} cells of other tiles: {string.Join(", ", covered.GroupBy(i => old[i]).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{map.TileName(g.Key)} x{g.Count()}"))}");
+        if (covered.Length > 0) notes.Add(CellList.Replaced(map, [.. covered.Select(i => old[i])]));
         var behind = map.Layers.SkipWhile(l => l.Name != tiles.Layer).Skip(1).Where(l => l.Visible && l.MovesWithMap)
             .Select(l => (l.Name, Cells: drawn.Keys.Where(i => after.Ground[i] && !before.Ground[i] && l.Gids[i] != 0).ToArray())).Where(l => l.Cells.Length > 0).ToArray();
         if (behind.Length > 0) notes.Add($"what is on {string.Join(" and ", behind.Select(l => Text.Quote(l.Name)))} stays in front of it here:\n{Rows(behind.SelectMany(l => l.Cells))}");

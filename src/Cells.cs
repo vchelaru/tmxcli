@@ -72,6 +72,9 @@ static class CellList
     /// <summary>Those lines for cells in any order, indented for the output of an edit.</summary>
     public static string Rows(TmxMap map, IEnumerable<int> cells) => string.Join("\n", Lines(map.Width, [.. cells.Distinct().Order()]).Select(l => "  " + l));
 
+    /// <summary>"replaced 3 cells of other tiles: Trees:4 x2, Trees:5 x1".</summary>
+    public static string Replaced(TmxMap map, uint[] gids) => $"replaced {gids.Length} cells of other tiles: {string.Join(", ", gids.GroupBy(g => g).OrderByDescending(g => g.Count()).Select(g => $"{map.TileName(g.Key)} x{g.Count()}"))}";
+
     /// <summary>"3-9,14".</summary>
     public static string Runs(IEnumerable<int> numbers)
     {

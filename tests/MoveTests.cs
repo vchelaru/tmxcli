@@ -29,10 +29,12 @@ public class MoveTests : LetterMaps
         Assert.Equal("........../........../....k...../...gh...../..........", Rows(edited, "Deco"));
         Assert.Equal("........../...ab...../...de...../........../..........", Rows(edited, "Top"));
         Assert.Equal((Rows(map, "Ground"), Rows(map, "Collision")), (Rows(edited, "Ground"), Rows(edited, "Collision")));
-        Assert.Equal("Deco: 4 cells changed\nTop: 8 cells changed\nobjects in the box were not moved: 3, 4; \"object --set\" moves one", output);
+        Assert.Equal($"Deco: 4 cells changed\nTop: 8 cells changed\nDeco: replaced 1 cells of other tiles: {Land}:{Letters.IndexOf('s') - 1} x1\nobjects in the box were not moved: 3, 4; \"object --set\" moves one", output);
         // Onto itself.
         Edit("move", map, "--box 1,0,2,2 --to 2,0 --layer Top");
         Assert.Equal("..ab....../..de....../........../........../..........", Rows(edited, "Top"));
+        // Its own cells aren't other tiles.
+        Assert.DoesNotContain("replaced", output);
     }
 
     [Fact]
@@ -57,6 +59,25 @@ public class MoveTests : LetterMaps
         Assert.Contains("objects in the box were not copied: 3, 4; --objects takes them along", output);
         Edit("copy", Tree(), "--box 1,0,2,3 --to 6,2 --all-layers --objects");
         Assert.Contains("new objects: 5, 6", output);
+        // 5 cells to the right and 2 down, of 2 pixels each.
+        Assert.Contains("<object id=\"5\" name=\"Shade\" x=\"12.5\" y=\"4.5\"", Bytes(edited));
+        Assert.Contains("<object id=\"6\" x=\"15\" y=\"5\"", Bytes(edited));
+    }
+
+    [Theory]
+    [InlineData("x=\"2\" y=\"2\"><point/></object>", true)]
+    [InlineData("x=\"6\" y=\"2\"><point/></object>", false)]
+    [InlineData("x=\"2\" y=\"6\"><point/></object>", false)]
+    // A line along the top of the box, and a rectangle that ends where the box starts.
+    [InlineData("x=\"2\" y=\"2\"><polyline points=\"0,0 4,0\"/></object>", true)]
+    [InlineData("x=\"0\" y=\"2\" width=\"2\" height=\"2\"/>", false)]
+    public void AnObjectOnTheBordersOfCellsIsInTheRightAndLowerOne(string place, bool isIn)
+    {
+        var map = WithObjects(Map(("A", "a..../.b.../...../.....")), $"<object id=\"1\" {place}");
+        Edit("move", map, "--box 1,1,2,2 --to 3,2 --layer A");
+        Assert.Equal(isIn, output.Contains("objects in the box were not moved: 1;"));
+        Edit("copy", map, "--box 1,1,2,2 --to 3,2 --layer A");
+        Assert.Equal(isIn, output.Contains("objects in the box were not copied: 1;"));
     }
 
     [Fact]

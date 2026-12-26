@@ -29,7 +29,7 @@ static class ObjectCommand
             if (verb == "remove") editor.RemoveChildren(o.Group, [o.Element]);
             else Set(editor, map, o, args);
         }
-        return $"{verb} object {id}: {(editor.HasEdits ? "done" : "already so, nothing changed")}{ObjectNames.Note(map, [name], id)}";
+        return $"{verb} object {id}: {(editor.HasEdits ? "done" : "already so, nothing changed")}{ObjectNames.Note(map, name, id)}";
     }
 
     static int Add(MapEditor editor, TmxMap map, Arguments args)
