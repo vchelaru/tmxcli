@@ -22,6 +22,7 @@ static class TerrainCommand
         var byHand = given.SelectMany(g => g.Ids).Concat(removed).ToHashSet();
         Suggest([.. asked.Where(id => !byHand.Contains(id))]);
         foreach (var id in removed) output.Add(editor.Remove(id) ? $"{id} removed" : $"{id} wasn't in it");
+        var before = editor.Under;
         // The slopes come first, so that a tile under one finds it whatever the order.
         foreach (var (ids, role) in given.OrderBy(g => g.Role.StartsWith("under", StringComparison.Ordinal)))
             foreach (var id in ids)
@@ -31,7 +32,17 @@ static class TerrainCommand
                 else editor.Put(id, TerrainRole.Parse(role));
                 output.Add($"{id} {editor.RoleOf(id)}");
             }
-        output.AddRange(editor.Notes);
+        // A tileset stores which slopes have the same tiles below them, so one tile can change where the others go.
+        var asUnder = given.Where(g => g.Role.StartsWith("under:", StringComparison.Ordinal)).SelectMany(g => g.Ids.Select(id => (Id: id, Slopes: g.Role[6..].Split(',').Select(file.ParseId).Distinct().Order().ToArray()))).ToArray();
+        foreach (var (id, slopes) in editor.Under.Select(u => (u.Key, u.Value)))
+        {
+            var wanted = asUnder.FirstOrDefault(u => u.Id == id).Slopes ?? [.. before.GetValueOrDefault(id, []).Except(removed)];
+            if (slopes.Except(wanted).ToArray() is { Length: > 0 } more)
+                throw new CliError($"tile {id} would be under {string.Join(",", more)} too, since slopes that share a tile share all of them. Give each slope only tiles that are under the same slopes: --role {id}=under:{string.Join(",", slopes)} if it fits there, or give the other tile to fewer slopes");
+            if (wanted.Except(slopes).ToArray() is not { Length: > 0 } fewer) continue;
+            if (asUnder.Any(u => u.Id == id)) throw new CliError($"tile {id} can't be under {string.Join(",", wanted)}, since another --role gives {string.Join(",", fewer)} a tile that isn't under all of them, and slopes that share a tile share all of them");
+            output.Add($"{id} is no longer under {string.Join(",", fewer)}, which {(fewer.Length == 1 ? "has" : "have")} other tiles now");
+        }
         editor.Save(args.Positional[1]);
 
         var roles = editor.Set(false)?.Tiles.Values.Select(w => TerrainRole.Of(w, 1)).ToHashSet() ?? [];

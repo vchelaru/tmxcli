@@ -64,8 +64,8 @@ class TerrainEditor(TsxFile original, string terrain)
 
     public WangSet? Set(bool slopes) => WangSet.AllOf(File).FirstOrDefault(s => s.Name == (slopes ? WangSet.SlopesOf(terrain) : terrain));
 
-    /// <summary>What else changed.</summary>
-    public List<string> Notes { get; } = [];
+    /// <summary>The tiles that go below slopes, with those slopes.</summary>
+    public Dictionary<uint, uint[]> Under => Set(true)?.Tiles.Where(t => t.Value[WangSet.Top] > 1).ToDictionary(t => t.Key, t => SlopesOver(t.Value[WangSet.Top])) ?? [];
 
     public string? RoleOf(uint id) => new[] { Set(false), Set(true) }.OfType<WangSet>().FirstOrDefault(s => s.Tiles.ContainsKey(id))?.Describe(id);
 
@@ -95,7 +95,6 @@ class TerrainEditor(TsxFile original, string terrain)
         uint[] apart = [.. SlopesOver(color).Except(slopes)];
         if (apart.Length > 0)
         {
-            foreach (var other in OthersUnder(color)) Notes.Add($"{other} is now only under {string.Join(",", apart)}, since {string.Join(",", slopes)} {(slopes.Length == 1 ? "has" : "have")} {id} there");
             // The color was named after its first slope, which may be one of those that leave.
             if (set!.Element.All("wangcolor").ElementAt(color - 1) is var old && slopes.Any(s => old["name"] == $"under {s}")) Apply(editor => editor.SetAttribute(old, "name", $"under {apart[0]}", "name"));
             set = Set(true);

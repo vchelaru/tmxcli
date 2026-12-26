@@ -308,9 +308,16 @@ class TerrainTiles
         var byRole = level.GroupBy(s => s.Role).ToDictionary(g => g.Key, g => On(g.Select(s => s.Cell)));
         var bySlope = slopes.GroupBy(s => s.Slope).ToDictionary(g => g.Key, g => On(g.Select(s => s.Cell)));
         foreach (var (l, layer) in layers.Index())
-            if (kinds[layer.Name] != null && IsOnlyAtTop(layer))
-                foreach (var (role, tiles) in byRole)
-                    if (!role.Open.HasFlag(Sides.Top)) tiles[l] = 0;
+        {
+            if (kinds[layer.Name] == null) continue;
+            // By the open sides, those below the top that mostly have nothing on this layer. What one of them has belongs to other terrain there.
+            var bare = level.Where(s => !s.Role.Open.HasFlag(Sides.Top) && TypeOn(layer, top[s.Cell]) == kinds[layer.Name]).GroupBy(s => s.Role.Open)
+                .ToDictionary(g => g.Key, g => g.Count(s => layer.Gids[s.Cell] != 0) * 2 < g.Count());
+            // Collision along the walls can be in the corners inside too.
+            if (bare.Any(b => b.Key != Sides.None && !b.Value)) bare.Remove(Sides.None);
+            foreach (var (role, tiles) in byRole)
+                if (bare.GetValueOrDefault(role.Open)) tiles[l] = 0;
+        }
         // A later example can have a layer that the first doesn't.
         var added = Enumerable.Range(0, layers.Length).Where(l => !Others.Contains(layers[l].Name) && byRole.Values.Concat(bySlope.Values).Any(c => c[l] is not (null or 0))).Select(l => layers[l].Name).ToArray();
         foreach (var known in companions.Values.Concat(slopeCompanions.Values)) known.AddRange(added.Select(_ => (uint?)null));
@@ -326,14 +333,6 @@ class TerrainTiles
         }
 
         string? TypeOn(Layer layer, int cell) => layer.Gids[cell] is not 0 and var gid ? source.TypeOf(gid) ?? source.TileName(gid) : null;
-
-        // Whether a layer has something only along the top, as one-way collision is. What is beside or below it belongs to other terrain. Collision around the outside is at the sides too.
-        bool IsOnlyAtTop(Layer layer)
-        {
-            var below = level.Where(s => !s.Role.Open.HasFlag(Sides.Top) && TypeOn(layer, top[s.Cell]) == kinds[layer.Name]).ToArray();
-            var sides = below.Where(s => s.Role.Open != Sides.None).ToArray();
-            return (sides.Length > 0 ? sides : below) is { Length: > 0 } seen && seen.Count(s => layer.Gids[s.Cell] != 0) * 2 < seen.Length;
-        }
 
         // Null where the cells are all of another kind.
         uint?[] On(IEnumerable<int> at) => [.. layers.Select(l => at.Where(i => TypeOn(l, top[i]) == kinds[l.Name]).Select(i => (uint?)l.Gids[i]).GroupBy(g => g).MaxBy(g => g.Count())?.Key is { } gid ? map.Convert(source, gid) : (uint?)null)];

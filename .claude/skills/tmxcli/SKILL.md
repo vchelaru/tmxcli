@@ -23,7 +23,7 @@ Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the 
 - **To check that a new room end matches an original one**, `diff` the map with itself: `--box` is the original, `--to` the new one, plus `--mirror h` and, when their walls sit on different layers, `--collision`.
 - **To copy how existing art is built, look at `render --ids --box`**, which puts every layer's tile ids and flips on the art, with cell numbers along the edges. Use `tiles` for text you search or compare.
 - **Check every edit** with `diff` against the committed map (`git show HEAD:<path> > old.tmx`) and a `render` you look at.
-- **Run `check --against old.tmx` after changing terrain**: it lists only the new ground without collision and new invisible walls, also after an `insert`.
+- **Run `check --against old.tmx` after changing terrain**: it lists only what is new: ground without collision, invisible walls, and one-way collision inside terrain, also after an `insert`.
 - **Read cells off `render --grid --scale 2`** instead of converting pixels. Add `--collision --outline` to see walls and the art's colors together.
 - **Start a level like the others** with `new-map --like`, plus `--keep-layer` for the background and `--keep-border` for the outer walls. It can be the first line of a `batch`.
 - **Before building platforms, measure the highest step without a ladder in one of the game's levels.** That is a height the player can surely jump.

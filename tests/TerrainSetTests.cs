@@ -194,12 +194,24 @@ public class TerrainSetTests
 
         // Slopes that get different tiles are kept apart, and the output says what that changes.
         (text, output) = Run("terrain", file, "--name", "Moss", "--role", "0=under:8");
-        Assert.Contains("\n0 under 8\n4 is now only under 9, since 8 has 0 there", output);
+        Assert.Contains("\n0 under 8\n4 is no longer under 8, which has other tiles now", output);
         Assert.Contains("\n4 Moss=under:9\n", Cli.Run("tileset", file) + "\n");
         Assert.Contains("name=\"under 8\"", text);
         Assert.Contains("name=\"under 9\"", text);
         Assert.Contains("the slopes 8,9 have different tiles under them already, 0 and 4", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss", "--role", "1=under:8,9")).Message);
         Assert.Contains("\n4 under 8,9", Run("terrain", file, "--name", "Moss", "--remove", "0", "--role", "4=under:8,9").Output);
+
+        // A tile never comes under another slope unless it was asked for.
+        Assert.Contains("tile 4 would be under 9 too", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss", "--role", "4=under:8", "--role", "0=under:8,9")).Message);
+        Run("terrain", file, "--name", "Moss", "--role", "4=under:8");
+        Assert.Contains("tile 4 would be under 9 too", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss", "--role", "0=under:8,9")).Message);
+        Run("terrain", file, "--name", "Moss", "--role", "0=under:9");
+        Assert.Contains("too, since slopes that share a tile share all of them", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss", "--role", "0=under:8,9")).Message);
+        // Two tiles for one slope both go there, and neither is said to be gone.
+        output = Run("terrain", file, "--name", "Moss", "--remove", "0", "--role", "4,5=under:8").Output;
+        Assert.Contains("\n4 under 8\n5 under 8", output);
+        Assert.DoesNotContain("no longer", output);
+        Run("terrain", file, "--name", "Moss", "--remove", "5", "--role", "4=under:8,9");
 
         // A tile is in one of the two sets only.
         Assert.Single(Run("terrain", file, "--name", "Moss", "--role", "4=left").Text.Split('\n'), l => l.Contains("tileid=\"4\""));

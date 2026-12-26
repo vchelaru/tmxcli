@@ -64,6 +64,9 @@ public class InsertTests : LetterMaps
         const string Mixed = "kabcdefghikqpst~", Sand = "zzzzzzzzzzzzzzzz";
         Edit("insert", Map(("Ground", $"{Before}{After}/{Mixed}{Sand}/{Mixed}{Sand}")), "--columns 4 --at 16");
         Assert.Equal($"{Before}abab{After}/{Mixed}zzzz{Sand}/{Mixed}zzzz{Sand}", Rows(edited, "Ground"));
+        // At 16 the road would follow the other side than the rest, so that isn't recommended.
+        Edit("insert", Map(("Ground", $"{Before}{After}/{Mixed}{Sand}/{Mixed}{Sand}")), "--columns 4 --at 12");
+        Assert.DoesNotContain("--at 16 ", output);
         // Neither side goes on here, which the first lines say. They aren't among those that only lack something.
         Edit("insert", Map(("Ground", "kabcdefghikqpstk" )), "--columns 9 --at 8");
         Assert.StartsWith("couldn't continue these", output.Split('\n')[1]);

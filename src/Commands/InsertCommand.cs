@@ -92,7 +92,8 @@ static class InsertCommand
 
     public enum Problem { None, Seam, EndsBefore, EndsAfter, Unknown }
 
-    public record struct Filled(uint[] Cells, int Period, Problem Problem);
+    /// <param name="IsApart">Whether it follows the other side than the rest, so that an edge across the lines may be crooked.</param>
+    public record struct Filled(uint[] Cells, int Period, Problem Problem, bool IsApart = false);
 
     /// <summary>What an insert does at each place.</summary>
     public class Places(TmxMap map, bool isColumns, int count)
@@ -107,7 +108,7 @@ static class InsertCommand
             .OrderBy(p => p.Open).ThenBy(p => Math.Abs(p.At - near)).FirstOrDefault((At: near, Open: int.MaxValue));
 
         // How much there is to repair after an insert there. Cutting or repeating a thing is worse than anything that can't be continued.
-        public int Open(int place, Filled[][] filled) => Unknown(filled) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length + Repeated(place, filled).Length);
+        public int Open(int place, Filled[][] filled) => Unknown(filled) + filled.Sum(f => f.Count(c => c.IsApart)) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length + Repeated(place, filled).Length);
 
         public string[] Repeated(int place, Filled[][] filled) => CutPieces.Repeated(map, isColumns, place, (layer, line) => filled[layer][line].Cells);
 
@@ -133,7 +134,7 @@ static class InsertCommand
             {
                 // A line without gaps can't stay empty, so the other side is better than nothing.
                 var takesAfter = (isAfter ? after : before) != null || !Pattern.IsFilled(cells, place) ? isAfter : !isAfter;
-                all[l][line] = (takesAfter ? after : before) is { } fill ? new(fill.Cells, fill.Period, place == 0 || place == length ? Problem.None : takesAfter ? Problem.EndsAfter : Problem.EndsBefore)
+                all[l][line] = (takesAfter ? after : before) is { } fill ? new(fill.Cells, fill.Period, place == 0 || place == length ? Problem.None : takesAfter ? Problem.EndsAfter : Problem.EndsBefore, takesAfter != isAfter)
                     : new([.. Enumerable.Repeat(Pattern.IsFilled(cells, place) ? cells[place - 1] : 0, count)], 1, Problem.Unknown);
             }
             return all;
