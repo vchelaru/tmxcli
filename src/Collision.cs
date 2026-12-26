@@ -23,10 +23,20 @@ record CollisionShape(string Type, (double X, double Y)[] Points)
 /// collision, and any other collision type fills the whole cell.
 /// FlatRedBall 2 (TileMapCollisions): each tile has its own shapes, or fills the whole cell when it has none.
 /// </summary>
-class Collision(TmxMap map, Engine engine)
+/// <param name="extra">Types that the game makes collision from although their names don't tell.</param>
+class Collision(TmxMap map, Engine engine, IReadOnlyCollection<string> extra)
 {
     /// <summary>The types with shapes, and the shapes of each tile that has them, by gid without flips.</summary>
     readonly HashSet<string> shapedTypes = [.. map.Tilesets.SelectMany(t => t.Details.Objects.Keys.Select(id => t.Details.Types.GetValueOrDefault(id))).OfType<string>()];
+
+    /// <summary>The types that --type adds. Each must be in one of the maps' tilesets.</summary>
+    public static string[] ParseTypes(Arguments args, params TmxMap[] maps)
+    {
+        var types = args.GetAll("type")?.Distinct().ToArray() ?? [];
+        foreach (var type in types)
+            if (!maps.Any(m => m.Tilesets.Any(t => t.Details.Types.ContainsValue(type)))) maps[0].GidsOfType(type);
+        return types;
+    }
 
     /// <summary>Every collision type of the map's tilesets, in tile order.</summary>
     public string[] Types => [.. map.Tilesets.SelectMany(t => t.Details.Types.OrderBy(p => p.Key).Select(p => p.Value)).Where(t => IsCollision(t) || shapedTypes.Contains(t)).Distinct()];
@@ -38,7 +48,16 @@ class Collision(TmxMap map, Engine engine)
         return count == 0 ? [] : [$"not included: {count} collision objects on object layers in {map.File}; \"tmxcli objects\" lists them"];
     }
 
-    static bool IsCollision(string type) => type.EndsWith("Collision", StringComparison.Ordinal);
+    bool IsCollision(string type) => type.EndsWith("Collision", StringComparison.Ordinal) || extra.Contains(type);
+
+    /// <summary>Says which other types the layers have, since the game may make collision from those too, or nothing.</summary>
+    public string[] LeftOut(IEnumerable<Layer> layers)
+    {
+        var types = layers.SelectMany(l => l.Gids).Where(g => g != 0).GroupBy(Gid.WithoutFlips).Select(g => (Type: map.TypeOf(g.Key), Count: g.Count()))
+            .Where(t => !string.IsNullOrEmpty(t.Type) && !IsCollision(t.Type) && !shapedTypes.Contains(t.Type)).GroupBy(t => t.Type, t => t.Count)
+            .Select(g => $"{Text.Quote(g.Key!)} ({g.Sum()} cells)").Order(StringComparer.Ordinal).ToArray();
+        return types.Length == 0 ? [] : [$"other tile types, not drawn or compared: {string.Join(", ", types)}; --type <name> adds one the game collides with"];
+    }
 
     /// <summary>The shapes in each of the map's cells.</summary>
     public CollisionShape[][] Of(IEnumerable<CollisionLayer> layers)

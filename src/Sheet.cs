@@ -32,7 +32,7 @@ class Sheet
     public void Write(string text, int left, int top, int scale, ReadOnlySpan<byte> ink, ReadOnlySpan<byte> plate)
     {
         Fill(left - 2, top - 2, PixelFont.Width(text) * scale + 4, PixelFont.Height * scale + 4, plate);
-        for (var y = 0; y < PixelFont.Height; y++)
+        for (var y = 0; y < PixelFont.FullHeight; y++)
             for (var x = 0; x < PixelFont.Width(text); x++)
                 if (PixelFont.IsInk(text, x, y)) Fill(left + x * scale, top + y * scale, scale, scale, ink);
     }

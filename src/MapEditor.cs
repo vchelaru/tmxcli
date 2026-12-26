@@ -31,10 +31,12 @@ class MapEditor(TmxMap map) : TextEditor(map.Source, map.Element)
     public void WriteCells(Layer layer, uint[] gids, int width)
     {
         var data = layer.Element.First("data")!;
-        var old = map.Source[data.ContentStart..data.ContentEnd];
+        var old = map.Source[data.ContentStart..data.TextEnd];
         var cells = old.Trim();
         var start = data.ContentStart + old.IndexOf(cells, StringComparison.Ordinal);
         Replace(start, start + cells.Length, layer.IsCsv ? Csv.Encode(gids, width, Csv.LineBreakOf(old) ?? LineBreak) : Encode(gids));
+        // Some FlatRedBall tools write the number of cells after the data.
+        if (data.First("length") is { } length && gids.Length != layer.Gids.Length) Replace(length.ContentStart, length.ContentEnd, $"{gids.Length}");
     }
 
     /// <summary>The file's line break.</summary>

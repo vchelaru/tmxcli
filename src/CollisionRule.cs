@@ -34,19 +34,25 @@ partial record CollisionRule(Engine Engine, string? Source)
     };
 
     /// <summary>
-    /// From the closest .csproj above the map that references either engine. It must be in the map's repository, since a map extracted
-    /// to a temp folder can have an unrelated project above it.
+    /// From the closest .csproj above the map that references either engine. A map extracted to a temp folder can have an unrelated project
+    /// above it, so the project must be in the map's repository, or have the map in its Content folder.
     /// </summary>
     static CollisionRule? OfProject(string mapFile)
     {
-        CollisionRule? rule = null;
+        CollisionRule? rule = null, ofContent = null;
+        string? child = null;
         for (var folder = Directory.GetParent(Path.GetFullPath(mapFile)); folder != null; folder = folder.Parent)
         {
-            rule ??= folder.EnumerateFiles("*.csproj").OrderBy(p => p.Name, StringComparer.Ordinal).Select(OfReferences).FirstOrDefault(r => r != null);
+            if (rule == null)
+            {
+                rule = folder.EnumerateFiles("*.csproj").OrderBy(p => p.Name, StringComparer.Ordinal).Select(OfReferences).FirstOrDefault(r => r != null);
+                if ("Content".Equals(child, StringComparison.OrdinalIgnoreCase)) ofContent = rule;
+            }
+            child = folder.Name;
             // A worktree has a .git file instead of a folder.
             if (Path.Exists(Path.Combine(folder.FullName, ".git"))) return rule;
         }
-        return null;
+        return ofContent;
     }
 
     static CollisionRule? OfReferences(FileInfo project)
@@ -56,5 +62,5 @@ partial record CollisionRule(Engine Engine, string? Source)
     }
 
     public override string ToString() =>
-        $"collision rule: {(Engine == Engine.Frb1 ? "frb1" : "frb2")} ({Source ?? "the default: no project that references FlatRedBall was found above the map in its repository; --engine changes it"})";
+        $"collision rule: {(Engine == Engine.Frb1 ? "frb1" : "frb2")} ({Source ?? "the default: found no project that references FlatRedBall and has this map in its repository or Content folder; --engine changes it"})";
 }

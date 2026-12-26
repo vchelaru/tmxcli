@@ -6,8 +6,7 @@ static class CopyCommand
 
     static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
-        // In a batch, the map as the lines before left it is only in memory.
-        var source = args.Get("from") is not { } from ? map : IsSameFile(from, map.File) ? new TmxMap(from, map.Source) : new TmxMap(from);
+        var source = args.Get("from") is { } from ? ReadSource(map, from) : map;
         var renames = args.GetAll("map-layer")?.Select(Rename.Parse).ToArray() ?? [];
         // --map-layer alone also picks the layers.
         var layers = renames.Length > 0 && !args.Has("layer") && !args.Has("all-layers") ? source.Layers.Where(l => renames.Any(r => r.From.Matches(l.Name))).ToArray()
@@ -29,22 +28,14 @@ static class CopyCommand
                 for (var x = 0; x < box.Width; x++)
                 {
                     var (fromX, fromY) = mirror.CellIn(box, x, y);
-                    gids[(toY + y) * map.Width + toX + x] = mirror.Tile(Convert(from.Gids[fromY * source.Width + fromX]));
+                    gids[(toY + y) * map.Width + toX + x] = mirror.Tile(map.Convert(source, from.Gids[fromY * source.Width + fromX]));
                 }
             return $"{(from.Name == to.Name ? "" : $"{Text.Quote(from.Name)} -> ")}{Text.Quote(to.Name)}: {editor.SetCells(to, gids)} cells changed";
         }
-
-        // The same tile in the target map's numbering.
-        uint Convert(uint gid)
-        {
-            if (gid == 0 || source == map) return gid;
-            var (tileset, id) = source.TileOf(gid);
-            var key = tileset.Key;
-            var mine = map.Tilesets.FirstOrDefault(t => t.Key == key)
-                ?? throw new CliError($"{map.File} doesn't use tileset {Text.Quote(tileset.Name)} ({key}), which the box needs; add it in Tiled first");
-            return mine.FirstGid + id | Gid.FlipsOf(gid);
-        }
     }
+
+    /// <summary>The map that --from names. In a batch, the map as the lines before left it is only in memory.</summary>
+    public static TmxMap ReadSource(TmxMap map, string from) => IsSameFile(from, map.File) ? new TmxMap(from, map.Source) : new TmxMap(from);
 
     /// <summary>The layer each source layer is written to.</summary>
     static Layer[] Targets(TmxMap map, Layer[] layers, Rename[] renames, Arguments args)

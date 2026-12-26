@@ -7,10 +7,10 @@ static class Csv
     public static List<(int Start, int End)> CellSpans(string source, XmlElement data)
     {
         var spans = new List<(int, int)>();
-        for (var at = data.ContentStart; at <= data.ContentEnd; at++)
+        for (var at = data.ContentStart; at <= data.TextEnd; at++)
         {
-            var comma = source.IndexOf(',', at, data.ContentEnd - at);
-            var (start, end) = (at, at = comma < 0 ? data.ContentEnd : comma);
+            var comma = source.IndexOf(',', at, data.TextEnd - at);
+            var (start, end) = (at, at = comma < 0 ? data.TextEnd : comma);
             while (start < end && char.IsWhiteSpace(source[start])) start++;
             while (end > start && char.IsWhiteSpace(source[end - 1])) end--;
             spans.Add((start, end));

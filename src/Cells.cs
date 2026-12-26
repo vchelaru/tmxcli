@@ -14,9 +14,9 @@ record struct CellBox(int Left, int Top, int Right, int Bottom)
         ? throw new CliError($"box {this} is outside the {map.Width}x{map.Height} map {map.File}")
         : this;
 
-    public static CellBox Parse(TmxMap map, string box) => Numbers(box, 4) is [var x, var y, > 0 and var w, > 0 and var h]
+    public static CellBox Parse(TmxMap map, string box, string option = "box") => Numbers(box, 4) is [var x, var y, > 0 and var w, > 0 and var h]
         ? new CellBox(x, y, x + w, y + h).InsideOf(map)
-        : throw new CliError($"expected --box x,y,w,h in whole cells, w and h > 0: {box}");
+        : throw new CliError($"expected --{option} x,y,w,h in whole cells, w and h > 0: {box}");
 
     public static CellBox ParseCell(TmxMap map, string at)
     {

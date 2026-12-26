@@ -15,7 +15,7 @@ static class ObjectsCommand
             output.Add($"{Text.Quote(group["name"] ?? "")} {objects.Length} objects");
             foreach (var o in objects)
             {
-                output.Add("  " + o.Describe());
+                output.Add("  " + o.Describe(map));
                 output.AddRange(Properties.Describe(map.Source, o.Element, "    "));
             }
         }

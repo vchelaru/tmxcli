@@ -82,6 +82,40 @@ public class CollisionTests
         return map;
     }
 
+    [Fact]
+    public void NamesOtherTypesAndAddsThoseAskedFor()
+    {
+        // In tileset one, 0 and 1 are Solid and 2 is Door.
+        var map = Write(MapXml(LayerXml("L", [1, 3, 2, 0, 3, 0], " visible=\"0\"")));
+        Render(map);
+        Assert.EndsWith("\nother tile types, not drawn or compared: Door (2 cells), Solid (2 cells); --type <name> adds one the game collides with\nno collision", output);
+        Assert.Equal(".#..#.", Cells(Render(map, "--type", "Door")));
+        Assert.EndsWith("compared: Solid (2 cells); --type <name> adds one the game collides with\ncollision: Door #ff0000", output);
+        Render(map, "--type", "Door", "--type", "Solid");
+        Assert.DoesNotContain("other tile types", output);
+
+        var other = Write(MapXml(LayerXml("L", [1, 0, 2, 0, 3, 0], " visible=\"0\"")));
+        Assert.StartsWith("the collision is the same\n", Cli.Run("diff", map, other, "--collision"));
+        Assert.Contains("\n Door 100% -> none x1\n  0: 1\n", Cli.Run("diff", map, other, "--collision", "--type", "Door"));
+        Assert.Contains("no tile has type Lader. Types: Door, Solid", Assert.Throws<CliError>(() => Render(map, "--type", "Lader")).Message);
+        Assert.Contains("needs --collision", Assert.Throws<CliError>(() => Cli.Run("render", map, png, "--type", "Door")).Message);
+        Assert.Contains("needs --collision", Assert.Throws<CliError>(() => Cli.Run("diff", map, map, "--type", "Door")).Message);
+    }
+
+    [Fact]
+    public void WithoutARepositoryAProjectCountsWhenTheMapIsInItsContentFolder()
+    {
+        const string frb1 = "<PackageReference Include=\"FlatRedBallDesktopGL\" />";
+        var map = MapInProject(frb1, "");
+        // Game.csproj is above Game/Content, so the map isn't in its own Content folder.
+        Render(map);
+        Assert.Contains("collision rule: frb2 (the default: ", output);
+        var game = Directory.GetParent(map)!.Parent!.FullName;
+        File.WriteAllText(Path.Combine(game, "Other.csproj"), $"<Project>{frb1}</Project>");
+        Render(map);
+        Assert.Contains("collision rule: frb1 (Other.csproj)", output);
+    }
+
     [Theory]
     [InlineData("<PackageReference Include=\"FlatRedBall2.MonoGame\" />", ".", "##p.#.", "frb2 (Game.csproj)")]
     [InlineData("<ProjectReference Include=\"..\\src\\FlatRedBall2.csproj\" />", ".", "##p.#.", "frb2 (Game.csproj)")]

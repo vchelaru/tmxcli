@@ -6,6 +6,8 @@ Run `tmxcli --help` for the command list and `tmxcli <command> --help` for each 
 
 Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude: [`.claude/skills/tmxcli/SKILL.md`](.claude/skills/tmxcli/SKILL.md), which also ships in the release zip.
 
+`block`, `cut` and `move` edit terrain as shapes: they take corners, edges and collision from a block that is already in a map, so no tile ids or Tiled terrain sets are needed.
+
 It is a general Tiled tool, with some support for FlatRedBall games: `render --glue` reads Glue screens, and `--collision` makes shapes from `*Collision` tile types the way FlatRedBall 1 or 2 does, whichever the map's project uses.
 
 ## Known limits
@@ -15,4 +17,5 @@ It is a general Tiled tool, with some support for FlatRedBall games: `render --g
 - `object` can't rotate objects or edit ones that come from a template.
 - `render --glue` only marks positions; it doesn't draw the items' art or read items from a base screen.
 - `--collision` covers tile layers only. FlatRedBall 2 also makes collision from objects; the output says when a map has some.
+- `block` has no inner corner tiles; it puts the plain inside tile there. Slopes and rounded shapes can't be examples.
 - `render` skips object groups and parallax, and refuses layers with a pixel offset.

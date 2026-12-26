@@ -74,4 +74,11 @@ public class IdPanelTests
         Assert.Contains("no tiles in box 2,1,1,1 on Mixed, Empty, Hidden", Assert.Throws<CliError>(() => Cli.Run("render", map, png, "--ids", "--box", "2,1,1,1")).Message);
         Assert.Contains("--scale doesn't apply to --ids", Assert.Throws<CliError>(() => Cli.Run("render", map, png, "--ids", "--scale", "2")).Message);
     }
+
+    [Fact]
+    public void LettersReachBelowTheBaselineOnlyWhereTheyShould()
+    {
+        bool IsLow(char c) => Enumerable.Range(0, 5).Any(x => PixelFont.IsInk($"{c}", x, PixelFont.Height));
+        Assert.Equal("gjpqy", string.Concat(Enumerable.Range(' ', 95).Select(c => (char)c).Where(IsLow)));
+    }
 }

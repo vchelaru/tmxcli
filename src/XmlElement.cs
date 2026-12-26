@@ -21,6 +21,8 @@ class XmlElement(string name, int start)
     public int ContentStart { get; private set; }
     /// <summary>Index of the closing tag, or of the element's end when it is self-closing.</summary>
     public int ContentEnd { get; private set; }
+    /// <summary>Where the text before any child element ends.</summary>
+    public int TextEnd => Children.Count > 0 ? Children[0].Start : ContentEnd;
     /// <summary>Written as &lt;a/&gt;.</summary>
     public bool IsSelfClosing { get; private set; }
     /// <summary>Index just past the element.</summary>

@@ -4,7 +4,7 @@ namespace TmxCli.Commands;
 
 static class BatchCommand
 {
-    static readonly EditCommand[] Edits = [SetCommand.Command, CopyCommand.Command, LayerCommand.Command, ResizeCommand.Command, ObjectCommand.Command];
+    static readonly EditCommand[] Edits = [SetCommand.Command, BlockCommands.Block, BlockCommands.Cut, BlockCommands.Move, CopyCommand.Command, LayerCommand.Command, ResizeCommand.Command, ObjectCommand.Command];
 
     public static string Run(string[] argv)
     {

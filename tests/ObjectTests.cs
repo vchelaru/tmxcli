@@ -30,7 +30,7 @@ public class ObjectTests
             "  5 polygon type=Hill at 0,0 points 0,0 1,0 1,1 rotation 90",
             "    B = 1 (float)",
             "  6 point type=Spawn at 1,1 hidden",
-            "  7 tile at 0,0",
+            "  7 tile one:0 (Solid) at 0,0",
             "Other 0 objects"), Cli.Run("objects", map));
         Assert.Equal("Other 0 objects", Cli.Run("objects", map, "--group", "Other"));
         Assert.Equal("no object groups", Cli.Run("objects", SmallMap("L", new uint[6])));

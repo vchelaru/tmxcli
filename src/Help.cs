@@ -16,6 +16,15 @@ static class Help
         horizontally, vertically, diagonally.
         """;
 
+    const string Like = """
+        --like x,y,w,h    The box of an example block. It must fit the block's outer edges exactly. Repeat it to give tiles that the first
+                          block doesn't have; the first that has a tile wins.
+        --from <map.tmx>  The map the example blocks are in, if it isn't <in.tmx>. Both maps must use the same tileset files.
+        --layer <name>    A layer the example is made of. Repeat for more. Without it the art is the topmost visible layer that fills the
+                          box and ends at its edges, and the collision comes from the hidden layers, such as GameplayLayer, that do too. The
+                          output names the layers used and those left out.
+        """;
+
     const string Output = """
         Only the text that has to change is rewritten. <out.tmx> may be the same file as the input. It must sit in a folder
         from which the map's tileset paths still resolve.
@@ -59,7 +68,7 @@ static class Help
             "tmxcli find Level1Map.tmx --type Door"),
         new("render",
             "Render the map, a box or chosen layers to a PNG",
-            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]\n                      [--collision [--engine frb1|frb2]] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
+            "tmxcli render <map.tmx> <out.png> [--box x,y,w,h] [--layer <name>]... [--hidden] [--glue <screen.glsj>] [--scale <n>]\n                      [--collision [--engine frb1|frb2] [--type <type>]...] [--layers <changes>] [--view <title>=<changes>]...\n       tmxcli render <map.tmx> <out.png> --ids --box x,y,w,h [--layer <name>]...",
             $$"""
             Draws tile layers with their opacity and tint, animated tiles at their first frame, at one image pixel per art pixel unless --scale is given.
             --layer <name>   Draw only this layer, even if it is hidden. Repeat for more.
@@ -71,10 +80,12 @@ static class Help
             --collision      Draw the collision shapes over the art, in a color per type, with a key below the picture. They come from the
                              shapes on the .tsx's tiles, as in the game, and from every tile layer, hidden ones too. A type counts if its
                              name ends in Collision or any of its tiles has a shape.
+            --type <type>    Also draw tiles of this type, such as Ladder or Water, as collision. Repeat for more. The output names the
+                             types that the map has and that are not drawn.
             --engine frb1|frb2
                              How the game treats a tile without a shape whose type has shapes on other tiles: FlatRedBall 1 gives it no
-                             collision, FlatRedBall 2 a full cell. Read from the closest .csproj above the map in its git repository that
-                             references FlatRedBall, so it is rarely needed. Without one it is frb2. The output says which was used.
+                             collision, FlatRedBall 2 a full cell. Read from the closest .csproj above the map that references FlatRedBall
+                             and is in its git repository or has it in its Content folder, so it is rarely needed. Without one it is frb2. The output says which was used.
             --layers "<changes>"
                              Show or hide layers by name: +<name> shows, -<name> hides, and * stands for any text. Applied in
                              order to the layers the map shows (all with --hidden), so "-Boots_* +Boots_Closed" shows just
@@ -106,6 +117,62 @@ static class Help
             {{Output}}
             """,
             "tmxcli set Level1Map.tmx Level1Map.tmx --layer GameplayLayer --box 10,5,3,1 --tile StandardTileset:0"),
+        new("block",
+            "Paint a block of terrain, such as a hill or platform, at any size in the style of one already in a map",
+            "tmxcli block <in.tmx> <out.tmx> --like x,y,w,h... --box x,y,w,h [--from <map.tmx>] [--to-layer <name>] [--open <sides>] [--no-join] [--layer <name>]...",
+            $$"""
+            Corners, edges, inside and collision come from the example, so no tile ids are needed. A 3x3 example is enough for any bigger
+            box: its middle row and column are repeated. A size the example has no tiles for is refused; a pillar one cell wide or a strip one
+            cell high usually needs an example that is that thin too.
+            {{Like}}
+            --box x,y,w,h     Where to paint, at any size.
+            --to-layer <name> The layer to paint the art on, if it isn't the one the example's art is on. Collision stays on its own layer.
+            --open <sides>    Sides to leave without an edge because the block runs into something there: left, right, top, bottom, or
+                              several with commas. The output says when a side has an edge against other tiles.
+            --no-join         Give the block all its edges, and leave the terrain beside it alone.
+            Terrain of the same tiles that the block touches on its own layer grows together with it: edges between them go away, on both
+            sides. Inner corners get the plain inside tile. An example with a plain bottom, such as a hill that stands in the ground, gives
+            blocks without a bottom edge. There is no edge at the border of the map either, if the example shows how that looks and
+            without --no-join.
+            To let a block overlap other terrain without joining, as a hill in front of the ground, put it on a layer of its own.
+
+            Example: a level's hill is at 17,16 and 3x3 cells big. Make one of 6x6 that stands in the ground, look at it, and move it:
+              tmxcli block Level1.tmx Level1.tmx --like 17,16,3,3 --box 50,13,6,6
+              tmxcli render Level1.tmx look.png --box 45,10,16,10 --collision --scale 2
+              tmxcli move Level1.tmx Level1.tmx --box 50,13,6,6 --to 46,12,8,7
+            {{Coords}}
+            {{Output}}
+            """,
+            "tmxcli block Level1.tmx Level1.tmx --like 17,16,3,3 --box 50,13,6,6"),
+        new("cut",
+            "Cut a pit or gap into terrain and give the terrain around it edges",
+            "tmxcli cut <in.tmx> <out.tmx> --box x,y,w,h --like x,y,w,h... [--from <map.tmx>] [--to-layer <name>] [--layer <name>]...",
+            $$"""
+            Empties the box on the example's art and collision layers. The terrain beside it gets the edge tiles that the examples show, so
+            each kind of terrain that is cut through needs an example block with that edge. The output lists cells for which none has one.
+            {{Like}}
+            --to-layer <name> The layer the terrain to cut is on, if it isn't the one the example's art is on.
+            {{Coords}}
+            {{Output}}
+            """,
+            "tmxcli cut Level1.tmx Level1.tmx --box 41,17,4,3 --like 17,16,3,3 --to-layer Foreground"),
+        new("move",
+            "Move and resize a block of terrain, putting back what belongs under it",
+            "tmxcli move <in.tmx> <out.tmx> --box x,y,w,h --to x,y[,w,h] [--under <old.tmx>] [--like x,y,w,h...] [--from <map.tmx>] [--open <sides>] [--no-join] [--layer <name>]...",
+            $$"""
+            --box x,y,w,h     The block. The box must fit its outer edges exactly, without the part of the ground it stands on.
+            --to x,y[,w,h]    Its new place, and its new size if that changes. It is painted there as "tmxcli block" does.
+            --under <old.tmx> The map as it was before the block was painted, for example from "git show". What it has there is put back.
+                              Without it the block's own layer is left empty there, and collision under the block is put back where
+                              the same art beside it in the row shows what it is. The output lists what was put back and what is unknown.
+            --open, --no-join As in "tmxcli block".
+            {{Like}}
+            For move, --like only adds tiles that the block itself lacks. Objects and things on other layers, such as a ladder, are not moved.
+            A block on a layer of its own can be moved without loss; one painted into the ground's layer leaves a hole.
+            {{Coords}}
+            {{Output}}
+            """,
+            "tmxcli move Level1.tmx Level1.tmx --box 50,13,6,6 --to 46,12,8,7"),
         new("copy",
             "Copy a box of one, several or all layers within a map or from another map",
             "tmxcli copy <in.tmx> <out.tmx> (--layer <name>... | --all-layers | --map-layer <from>=<to>...) --box x,y,w,h --to x,y [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
@@ -167,7 +234,7 @@ static class Help
             "List the objects of every object group, or of one",
             "tmxcli objects <map.tmx> [--group <name>]",
             """
-            Prints each object's id, shape, name, type, place, size, points and custom properties. Places and sizes are in pixels from the
+            Prints each object's id, shape, tile (with the tile's type), name, type, place, size, points and custom properties. Places and sizes are in pixels from the
             map's top-left corner; points are relative to the object's place.
             """,
             "tmxcli objects Level1Map.tmx"),
@@ -193,7 +260,7 @@ static class Help
             "Run several edit commands, one per line of a file or stdin, on one map",
             "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)",
             $$"""
-            Each line is a set, copy, layer, resize or object command without "tmxcli" and without the map paths:
+            Each line is a set, block, cut, move, copy, layer, resize or object command without "tmxcli" and without the map paths:
               copy --all-layers --box 42,38,21,8 --to 42,24
               set --layer "Object Layer" --at 3,4 --clear
             Each command sees what the lines before it did. <out.tmx> is written once, after the last line, and is the same as if the
@@ -223,7 +290,7 @@ static class Help
             "tmxcli tile StandardTileset.tsx StandardTileset.tsx --id 42 --id 43 --type SolidCollision"),
         new("diff",
             "List the cells that differ between two maps or two areas, per layer",
-            "tmxcli diff <a.tmx> <b.tmx> [--box x,y,w,h [--to x,y] [--mirror h|v]] [--collision [--layers <changes>]] [--engine frb1|frb2]",
+            "tmxcli diff <a.tmx> <b.tmx> [--box x,y,w,h [--to x,y] [--mirror h|v]] [--collision [--layers <changes>] [--type <type>]...] [--engine frb1|frb2]",
             $$"""
             Layers are matched by name and tiles by tileset name and id, so a different tileset order doesn't count as a change.
             Prints a count and bounds per layer, each change as "old -> new" with its cells, and the layers only one map has.
@@ -238,6 +305,7 @@ static class Help
                               how much of the cell each type covers.
             --layers "<changes>"
                               Which layers' collision counts, with -, + and = as in "tmxcli render".
+            --type <type>     Also compare tiles of this type as collision, as in "tmxcli render".
             --engine frb1|frb2
                               How collision is made, as in "tmxcli render", for --collision and --mirror. A map without a project, such as
                               one extracted with "git show", takes the other map's.
@@ -263,6 +331,7 @@ static class Help
 
             Supports orthogonal, finite maps with CSV or base64+gzip layers. Anything else is refused with a message.
             Tile animations in a .tsx are edited with aecli.
+            Source: https://github.com/vchelaru/tmxcli
             """.ReplaceLineEndings("\n");
     }
 

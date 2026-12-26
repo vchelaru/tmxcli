@@ -5,14 +5,16 @@ description: "tmxcli, the command-line tool for reading, rendering and editing T
 
 # tmxcli
 
-Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the help is the only command reference. When a map job takes many calls or a one-off script, add the missing command or option first, with a help entry and a test, then use it.
+Run `tmxcli --help`, then `tmxcli <command> --help` before using a command; the help is the only command reference. When a map job takes many calls or a one-off script, add the missing command or option first, with a help entry and a test, then use it. The source is https://github.com/vchelaru/tmxcli; a command to add goes in `src/Commands`.
 
 ## Working rules
 
 - **Collision is usually on a hidden `GameplayLayer`.** `render` leaves it out unless you pass `--hidden` or `--layer GameplayLayer`.
+- **Build terrain as shapes, not tiles.** Find a hill, platform or wall in one of the game's maps and paint more like it: `block --like 17,16,3,3 --box 50,13,6,6` brings the corners, edges and collision. `cut` makes a pit, `move` moves and resizes. `block --help` has a worked example. Needing tile ids or edge positions for terrain means the wrong command.
+- **Keep a shape that may move on a layer of its own**, in front of the ground (`--to-layer`). `move` then leaves the ground whole; a shape painted into the ground's layer leaves a hole.
 - **Move a room with one `copy --all-layers`**, reuse a room under other layer names with `copy --map-layer "Red_*=Blue_*"`, and put a job of several edits in one `batch` file: it writes the map once, or not at all if a line fails. `copy --mirror` turns existing rooms into new ones.
 - **When code shows and hides layers, check every state in one picture**: `render --layers "-Door_*" --view "Closed=+Door_Shut*" --view "Open=+Door_* -Door_Shut*"` titles each one.
-- **To check walls, use `render --collision`** instead of running the game. For layers that swap collision while playing, `=Door_Collision` in `--layers` or `--view` replaces the cells it covers. Check the `collision rule` line it prints: FlatRedBall 1 and 2 treat tiles without a shape differently, and a map outside its game's repository needs `--engine`.
+- **To check walls, use `render --collision`** instead of running the game. For layers that swap collision while playing, `=Door_Collision` in `--layers` or `--view` replaces the cells it covers. Check the `collision rule` line it prints: FlatRedBall 1 and 2 treat tiles without a shape differently, and a map copied out of its game needs `--engine`. It also names tile types it left out; add those the game collides with, such as `--type Ladder`.
 - **To check that a new room end matches an original one**, `diff` the map with itself: `--box` is the original, `--to` the new one, plus `--mirror h` and, when their walls sit on different layers, `--collision`.
 - **To copy how existing art is built, look at `render --ids --box`**, which puts every layer's tile ids and flips on the art, with cell numbers along the edges. Use `tiles` for text you search or compare.
 - **Check every edit** with `diff` against the committed map (`git show HEAD:<path> > old.tmx`) and a `render` you look at.

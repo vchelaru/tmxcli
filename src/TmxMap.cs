@@ -97,7 +97,7 @@ class TmxMap
         var raw = new MemoryStream();
         try
         {
-            using var gzip = new GZipStream(new MemoryStream(Convert.FromBase64String(Source[data.ContentStart..data.ContentEnd])), CompressionMode.Decompress);
+            using var gzip = new GZipStream(new MemoryStream(System.Convert.FromBase64String(Source[data.ContentStart..data.TextEnd])), CompressionMode.Decompress);
             gzip.CopyTo(raw);
         }
         catch (Exception e) when (e is FormatException or InvalidDataException) { throw new CliError($"{File}: layer {Text.Quote(layer)} has damaged tile data"); }
@@ -149,6 +149,17 @@ class TmxMap
     {
         var (tileset, id) = TileOf(gid);
         return tileset.Details.Types.GetValueOrDefault(id);
+    }
+
+    /// <summary>The same tile as in another map, in this map's numbering.</summary>
+    public uint Convert(TmxMap source, uint gid)
+    {
+        if (gid == 0 || source == this) return gid;
+        var (tileset, id) = source.TileOf(gid);
+        var key = tileset.Key;
+        var mine = Tilesets.FirstOrDefault(t => t.Key == key)
+            ?? throw new CliError($"{File} doesn't use tileset {Text.Quote(tileset.Name)} ({key}), which the box needs; add it in Tiled first");
+        return mine.FirstGid + id | Gid.FlipsOf(gid);
     }
 
     /// <summary>The gid of a tile written as "Tile_Sheet:38".</summary>

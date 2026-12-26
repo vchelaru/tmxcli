@@ -120,4 +120,21 @@ public class CsvTests
         Refuses(message, "set", Write(MapXml(CsvLayerXml("L", rows))), output, "--layer", "L", "--at", "0,0", "--clear");
         Assert.False(File.Exists(output));
     }
+
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public void AcceptsAnElementAfterTheTileDataAndKeepsIt(bool isCsv)
+    {
+        // FlatRedBall 1's tools write the number of cells there.
+        const string length = "\r\n<length>6</length></data>";
+        var map = Write((isCsv ? Bytes(Write(Csv)) : Bytes(SmallMap("L", Gids))).Replace("</data>", length));
+        Assert.Equal("all cells are the same", Cli.Run("diff", map, SmallMap("L", Gids)));
+        var output = NewSmallPath();
+        Cli.Run("set", map, output, "--layer", "L", "--at", "0,0", "--tile", "two:3");
+        Assert.Contains(length, Bytes(output));
+        Assert.Contains("two:3", Cli.Run("tiles", output, "--layer", "L", "--at", "0,0"));
+        Cli.Run("resize", map, output, "--size", "4,2");
+        Assert.Contains("<length>8</length>", Bytes(output));
+        Assert.StartsWith("map 4x2 cells", Cli.Run("info", output));
+    }
 }
