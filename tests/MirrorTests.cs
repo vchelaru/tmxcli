@@ -48,6 +48,9 @@ public class MirrorTests : LetterMaps
     {
         var set = Tileset("a=top-left b=top d=left e=fill f=right");
         Assert.Contains("no tile for these cells", Error("paint", MapWith(set, ("Art", Empty(5, 5))), "--terrain Dirt --box 1,1,3,3"));
+        // Only the ways that the tileset allows count.
+        var flat = Tileset("a=top-left b=top d=left e=fill f=right a/H=top-right");
+        Assert.Contains("  bottom\n", Error("paint", MapWith(flat, ("Art", Empty(5, 5))), "--terrain Dirt --box 1,1,3,3"));
         var said = Terrain(FileOf(set), "a/H=top-right b/V=bottom");
         Assert.Contains($"\n{Id('a')}/H top-right, since {Id('a')} is top-left\n{Id('b')}/V bottom, since {Id('b')} is top\n", said);
         Assert.Contains("mirrored tiles are allowed in this tileset now", said);
@@ -55,11 +58,19 @@ public class MirrorTests : LetterMaps
         Assert.Contains("<transformations hflip=\"1\" vflip=\"1\" rotate=\"0\" preferuntransformed=\"1\"/>", Bytes(FileOf(set)));
         // f is right itself, so d isn't used for it.
         Assert.Equal("...../.abaH./.def./.aVbVaHV./.....", Paint(MapWith(set, ("Art", Empty(5, 5))), "--terrain Dirt --box 1,1,3,3"));
-        Assert.Contains("mirrored", output);
+        Assert.Contains($"no plain tile fits here, so these got mirrored ones, which {set}.tsx allows:\n  {set}:{Id('a')}/H for top-right\n    1: 3\n", output);
         var once = Bytes(edited);
         Cli.Run("paint", edited, edited, "--terrain", "Dirt", "--box", "1,1,3,3");
         Assert.Equal(once, Bytes(edited));
         Assert.DoesNotContain("are allowed in this tileset now", Terrain(FileOf(set), "a/H=top-right"));
+    }
+
+    [Fact]
+    public void AnInnerCornerWithoutATileGetsAMirroredOneWithoutTheCorner()
+    {
+        var set = Tileset("a=top-left b=top d=left e=fill p=top-left-right q=left-right a/H=top-right b/V=bottom");
+        Assert.Equal("...../...p./...q./.abdH./.aVbVaHV./.....", Paint(MapWith(set, ("Art", Empty(5, 6))), "--terrain Dirt --at 1,1 --draw ..#|..#|###|###"));
+        Assert.Contains("it has no tiles for inner corners", output);
     }
 
     [Fact]

@@ -155,6 +155,22 @@ public class PaintTests : LetterMaps
     }
 
     [Fact]
+    public void ATerrainWithoutInnerCornersGetsItsOtherTilesThere()
+    {
+        var set = Tileset($"terrain --name Dirt {string.Join(" ", "stuv".Select(c => $"--remove {Id(c)}"))}");
+        Assert.Equal("....../..abc./.aeef./.ghhi./......", Paint(MapWith(set, ("Art", Empty(6, 5))), "--terrain Dirt --at 1,1 --draw .###|####|####"));
+        Assert.Contains("it has no tiles for inner corners, so these got the tile without one:\n    2: 2", output);
+    }
+
+    [Fact]
+    public void SaysWhichSlopesTheTerrainHas()
+    {
+        var map = MapWith(Tileset($"terrain --name Dirt {string.Join(" ", "wz34y".Select(c => $"--remove {Id(c)}"))}"), ("Art", Floor));
+        Assert.Contains("It has none that go up to the right at all", Error("paint", map, "--terrain Dirt --at 1,2 --draw /#"));
+        Assert.Contains("It has them 1 wide and 1 high, 2 wide and 1 high; draw one of those", Error("paint", map, "--terrain Dirt --at 1,2 --draw #\\\\\\"));
+    }
+
+    [Fact]
     public void ChangesOnlyTheLayerItPaintsOn()
     {
         // Collision goes with the old ground, and the new ground and the pit leave it alone.
@@ -203,6 +219,8 @@ public class PaintTests : LetterMaps
         // The same again changes nothing.
         Assert.Equal(Rows(edited, "Art"), Rows(Edit("paint", edited, "--terrain Dirt --at 1,1 --draw .###|#####|##### --open bottom"), "Art"));
         Assert.Equal("......./.bb..../.hh..../......./......./.......", Paint(map, "--terrain Dirt --box 1,1,2,2 --open left,right"));
+        Assert.Equal("......./.ac..../.df..../......./......./.......", Paint(map, "--terrain Dirt --box 1,1,2,2 --open bottom"));
+        Assert.Equal("......./.df..../.gi..../......./......./.......", Paint(map, "--terrain Dirt --box 1,1,2,2 --open top"));
         // A slope can stand on what goes on there.
         Assert.Equal("......./......./.wbc.../......./......./.......", Paint(map, "--terrain Dirt --at 1,2 --draw /## --open bottom"));
         Assert.Contains("--open takes left, right, top and bottom", Error("paint", map, "--terrain Dirt --box 1,1,2,2 --open up"));

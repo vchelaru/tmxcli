@@ -20,6 +20,8 @@ public class ObjectNameTests
     [InlineData("copy object 6: done", "--copy", "3", "--at", "1,1", "--name", "New")]
     [InlineData("set object 1: done", "--set", "1", "--at", "1,1", "--name", "Door")]
     [InlineData("set object 3: done", "--set", "3", "--name", "")]
+    [InlineData("set object 3: done", "--set", "3", "--name", "door")]
+    [InlineData("add object 6: done", "--add", "point", "--group", "A", "--at", "1,1")]
     public void AnObjectCanHaveTheNameOfAnotherAsInTiled(string said, params string[] options) => Assert.Equal(said, Cli.Run(["object", map, output, .. options]));
 
     [Fact]

@@ -118,6 +118,8 @@ public class TerrainSetTests
             "   <wangtile tileid=\"0\" wangid=\"0,0,1,1,1,0,0,0\"/>\n   <wangtile tileid=\"1\" wangid=\"0,0,1,1,1,1,1,0\"/>\n", text);
         Assert.EndsWith("   <wangtile tileid=\"7\" wangid=\"1,1,1,0,1,1,1,1\"/>\n  </wangset>\n </wangsets>\n</tileset>\n", text);
 
+        Assert.Contains("give tiles their roles with --role, or take them out with --remove", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss")).Message);
+
         // Changing one role changes one line.
         var (changed, _) = Run("terrain", file, "--name", "Moss", "--role", "1=left-right");
         Assert.Equal(["   <wangtile tileid=\"1\" wangid=\"1,0,0,0,1,0,0,0\"/>"], Added(text, changed));
@@ -129,10 +131,14 @@ public class TerrainSetTests
     {
         var file = Ground();
         Assert.Contains("no sloped collision shape", Assert.Throws<CliError>(() => Run("terrain", file, "--name", "Moss", "--role", "8=slope")).Message);
+        Assert.Contains("--shape takes full, top-half, bottom-half, left-half, right-half or none: round. Give another shape's corners with --polygon", Assert.Throws<CliError>(() => Run("tile", file, "--id", "8", "--shape", "round")).Message);
         Run("tile", file, "--box", "0,2,2,1", "--polygon", "0,0 24,8 0,8");
         var (text, output) = Run("terrain", file, "--name", "Moss", "--role", "8,9=slope", "--role", "5=fill", "--role", "4=under:8,9");
         Assert.Contains("\n8 slope\n9 slope\n", output);
         Assert.Contains("\n4 under 8,9", output);
+        Run("terrain", file, "--name", "Moss", "--role", "7=under:8,9");
+        Assert.Contains("\n  under 8,9: 4,7", Cli.Run("terrain", file));
+        Run("terrain", file, "--name", "Moss", "--remove", "7");
         Assert.Contains("  <wangset name=\"Moss slopes\" type=\"mixed\" tile=\"-1\">\n   <wangcolor name=\"Moss\" color=\"#ff0000\" tile=\"-1\" probability=\"1\"/>\n" +
             "   <wangcolor name=\"under 8\" color=\"#0000ff\" tile=\"-1\" probability=\"1\"/>\n" +
             "   <wangtile tileid=\"4\" wangid=\"2,1,1,1,1,1,1,1\"/>\n   <wangtile tileid=\"8\" wangid=\"0,0,0,1,2,1,1,1\"/>\n   <wangtile tileid=\"9\" wangid=\"0,0,0,0,2,1,0,0\"/>\n  </wangset>\n", text);

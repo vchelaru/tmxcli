@@ -7,10 +7,10 @@ namespace TmxCli.Tests;
 public class MoveTests : LetterMaps
 {
     // A tree: treetop ab/de over the player, trunk gh with solid collision, and a rectangle. The ground is k with a road of q.
-    static string Tree(string deco = "........../........../.gh......./........../..........", string ground = "kkkkkkkkkk/qqqqqqqqqq/kkkkkkkkkk/kkkkkkkkkk/kkkkkkkkkk", string top = "XXXXXXXXXX") => WithObjects(Map(
-        ("Ground", ground),
+    static string Tree(string deco = "........../........../.gh......./........../..........") => WithObjects(Map(
+        ("Ground", "kkkkkkkkkk/qqqqqqqqqq/kkkkkkkkkk/kkkkkkkkkk/kkkkkkkkkk"),
         ("Deco", deco),
-        ("Collision", $"{top}/........../.XX......./........../.........."),
+        ("Collision", "XXXXXXXXXX/........../.XX......./........../.........."),
         ("Top", ".ab......./.de......./........../........../..........")),
         "<object id=\"3\" name=\"Shade\" x=\"2.5\" y=\"0.5\" width=\"3\" height=\"3\"/><object id=\"4\" x=\"5\" y=\"1\" width=\"4\" height=\"1\"/>");
 
@@ -25,14 +25,23 @@ public class MoveTests : LetterMaps
     {
         var map = Tree(deco: "........../........../.gh.k...../....s...../..........");
         Edit("move", map, "--box 1,0,2,3 --to 3,1 --layer Deco --layer Top");
-        // The k and s under empty cells of the box stay.
-        Assert.Equal("........../........../....k...../...ghs..../..........".Replace("ghs", "gh."), Rows(edited, "Deco"));
+        // The k is under an empty cell of the box and stays. The s is under a filled one.
+        Assert.Equal("........../........../....k...../...gh...../..........", Rows(edited, "Deco"));
         Assert.Equal("........../...ab...../...de...../........../..........", Rows(edited, "Top"));
         Assert.Equal((Rows(map, "Ground"), Rows(map, "Collision")), (Rows(edited, "Ground"), Rows(edited, "Collision")));
         Assert.Equal("Deco: 4 cells changed\nTop: 8 cells changed\nobjects in the box were not moved: 3, 4; \"object --set\" moves one", output);
         // Onto itself.
         Edit("move", map, "--box 1,0,2,2 --to 2,0 --layer Top");
         Assert.Equal("..ab....../..de....../........../........../..........", Rows(edited, "Top"));
+    }
+
+    [Fact]
+    public void WorksInABatchWithInsert()
+    {
+        var lines = Write("move --box 1,0,2,2 --to 3,1 --layer Top\ninsert --rows 1 --at 1\nmove --box 3,2,2,2 --to 0,0 --layer Top", ".txt");
+        output = Cli.Run("batch", Tree(), edited, "--file", lines);
+        Assert.Equal("ab......../de......../........../........../........../..........", Rows(edited, "Top"));
+        Assert.StartsWith("line 1: Top: 8 cells changed\n", output);
     }
 
     [Theory]

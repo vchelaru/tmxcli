@@ -13,8 +13,6 @@ class TilesetArt
 
     public TilesetArt(TsxFile file) : this(file.File, Path.GetFullPath(file.Element.First("image")!["source"]!, Path.GetDirectoryName(Path.GetFullPath(file.File))!), file.Count, file.TileWidth, file.TileHeight, file.Columns, file.Margin, file.Spacing) { }
 
-    public TilesetArt(TilesetDetails tileset, int tileWidth, int tileHeight) : this(tileset.File, tileset.Image, tileset.Count, tileWidth, tileHeight, (int)tileset.Columns, tileset.Margin, tileset.Spacing) { }
-
     TilesetArt(string file, string path, uint count, int tileWidth, int tileHeight, int columns, int margin, int spacing)
     {
         image = Read(path);

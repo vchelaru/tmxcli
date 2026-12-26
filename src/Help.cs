@@ -179,7 +179,8 @@ static class Help
             "Copy a box of one, several or all layers, within a map or from another map",
             "tmxcli copy <in.tmx> <out.tmx> (--layer <name>... | --all-layers | --map-layer <from>=<to>...) --box x,y,w,h --to x,y [--objects] [--to-layer <name>] [--from <source.tmx>] [--mirror h|v]",
             $$"""
-            Reads --box from each layer and writes it with its top-left cell at --to. Flips are kept, and empty cells overwrite too. Prints the cells changed per layer.
+            Reads --box from each layer and writes it with its top-left cell at --to. Flips are kept, and empty cells overwrite too.
+            Prints the cells changed per layer.
             --layer <name>       Repeat for more. Each is written to the layer of the same name.
             --all-layers         Every tile layer of the map the box is read from, hidden ones such as GameplayLayer included. The
                                  command fails if <in.tmx> lacks one of the layers.
