@@ -21,6 +21,13 @@ class TileShape
         _ => throw new CliError($"--shape takes {string.Join(", ", Names)}, auto or none: {name}. Give another shape's corners with --polygon"),
     };
 
+    /// <param name="flips">The flips of the cell it is in, which are applied to the points.</param>
+    public static TileShape Of(IEnumerable<(double X, double Y)> points, int width, int height, uint flips = 0) => new([.. points.Select(p =>
+    {
+        if ((flips & Gid.D) != 0) p = (p.Y, p.X);
+        return (Math.Round((flips & Gid.H) != 0 ? width - p.X : p.X, 3), Math.Round((flips & Gid.V) != 0 ? height - p.Y : p.Y, 3));
+    })]);
+
     /// <summary>A tile's shape, or null when it has none or anything but one plain rectangle or polygon.</summary>
     public static TileShape? Of(XmlElement? tile)
     {

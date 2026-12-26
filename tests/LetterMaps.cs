@@ -20,11 +20,14 @@ public abstract class LetterMaps
     protected string output = "";
 
     /// <summary>A map of layers given as rows of letters. Those named after collision are hidden.</summary>
-    protected static string Map(params (string Name, string Rows)[] layers)
+    protected static string Map(params (string Name, string Rows)[] layers) => MapWith(Land, layers);
+
+    /// <param name="tileset">The name of a tileset beside the map, whose tile 0 is the letter a.</param>
+    protected static string MapWith(string tileset, params (string Name, string Rows)[] layers)
     {
         var size = layers[0].Rows.Split('/');
         var attributes = $"width=\"{size[0].Length}\" height=\"{size.Length}\"";
-        return Write($"<?xml version=\"1.0\"?>\n<map orientation=\"orthogonal\" infinite=\"0\" {attributes} tilewidth=\"2\" tileheight=\"2\" nextlayerid=\"9\">\n <tileset firstgid=\"1\" source=\"{Land}.tsx\"/>\n" +
+        return Write($"<?xml version=\"1.0\"?>\n<map orientation=\"orthogonal\" infinite=\"0\" {attributes} tilewidth=\"2\" tileheight=\"2\" nextlayerid=\"9\">\n <tileset firstgid=\"1\" source=\"{tileset}.tsx\"/>\n" +
             string.Concat(layers.Select((l, i) => $" <layer id=\"{i + 1}\" name=\"{l.Name}\" {attributes}{(l.Name.StartsWith("Coll") ? " visible=\"0\"" : "")}>\n  <data encoding=\"csv\">\n" +
                 string.Join(",\n", l.Rows.Split('/').Select(r => string.Join(",", r.Select(c => Letters.IndexOf(c))))) + "\n</data>\n </layer>\n")) + "</map>\n");
     }

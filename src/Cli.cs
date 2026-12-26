@@ -12,6 +12,7 @@ static class Cli
         ["render"] = RenderCommand.Run,
         ["set"] = SetCommand.Command.Run,
         ["replace"] = ReplaceCommand.Command.Run,
+        ["paint"] = PaintCommand.Command.Run,
         ["block"] = BlockCommands.Block.Run,
         ["cut"] = BlockCommands.Cut.Run,
         ["move"] = BlockCommands.Move.Run,

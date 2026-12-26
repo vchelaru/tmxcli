@@ -144,6 +144,37 @@ static class Help
             {{Output}}
             """,
             "tmxcli replace Level1.tmx Level1.tmx --tile Tile_Sheet:38=Tile_Sheet:102 --tile Tile_Sheet:39=Tile_Sheet:103 --layer Ground"),
+        new("paint",
+            "Paint or erase terrain of any shape, such as a pond, a path or a hill with slopes",
+            "tmxcli paint <in.tmx> <out.tmx> (--terrain <name> | --like x,y,w,h...) [--draw <rows> --at x,y] [--box x,y,w,h]... [--erase x,y,w,h]... [--to-layer <name>] [--from <map.tmx>] [--layer <name>]",
+            $$"""
+            Picks the edge, corner, inner corner, inside and slope tiles itself, repairs the same terrain beside the shape so that it joins, and
+            sets the collision that goes with it on its own layer. A second run of the same command changes nothing.
+            The shape, in which --draw goes over --erase and --erase over --box:
+            --draw <rows>     A picture of the shape, a character per cell, with rows on lines of their own or separated by |:
+                                #  terrain        /  slope up to the right      .  leave as it is
+                                -  erase          \  slope down to the right
+                              Put it in single quotes. Side by side, // is one gentle slope of two cells, if the terrain has tiles for that. Go on
+                              in the next row up for a longer slope. A slope needs terrain below it and at its high end.
+            --at x,y          The cell of the drawing's top left character.
+            --box, --erase x,y,w,h
+                              Paint or erase a whole box. Repeat for more.
+            The tiles, one of:
+            --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain"; "tmxcli tileset" lists them.
+            --like x,y,w,h    Learn them from terrain in a map: a box around a whole hill, pond or patch, with a cell of what is around it.
+                              Repeat it to add roles that the first lacks. Slopes are the cells with sloped collision.
+            --to-layer <name> The layer to paint on. Without it, the one that has most of the terrain, or the example's.
+            --from <map.tmx>  The map with the example, or with --terrain a map that shows its layer and collision when this one has none of it yet.
+            --layer <name>    The layer the example's art is on, if the wrong one was found.
+            Terrain goes on past the border of the map. Erased cells become empty, or the most common tile around the terrain on a filled layer.
+            If a cell needs a tile that isn't there, nothing is painted and the message names the role and the cells.
+
+            Example: a hill with a slope on each side, on ground whose top row is 17:
+              tmxcli paint Level1.tmx Level1.tmx --terrain Grass --at 20,15 --draw '../##\..|./####\.'
+            {{Coords}}
+            {{Output}}
+            """,
+            "tmxcli paint Beach.tmx Beach.tmx --terrain Sand --at 10,8 --draw '.###.|#####|##.##'"),
         new("block",
             "Paint a block of terrain, such as a hill or platform, at any size in the style of one already in a map",
             "tmxcli block <in.tmx> <out.tmx> --like x,y,w,h... --box x,y,w,h [--from <map.tmx>] [--to-layer <name>] [--open <sides>] [--no-join] [--layer <name>]...",
@@ -153,8 +184,8 @@ static class Help
             is refused; a pillar one cell wide or a strip one cell high usually needs an example that is that thin too.
             An example can also have an irregular outline, such as a pond or a patch of sand: give the box around the whole patch. Each cell
             then gets the tile of a cell with the same sides and inner corners. One patch seldom has them all, so give several --like boxes;
-            when tiles are missing, the command names other patches in the map that have them. To get an irregular shape, paint boxes that
-            overlap: they grow together. An exact copy of a patch is "tmxcli copy" without --layer.
+            when tiles are missing, the command names other patches in the map that have them. For an irregular shape or
+            slopes use "tmxcli paint". An exact copy of a patch is "tmxcli copy" without --layer.
             {{Like}}
             --box x,y,w,h     Where to paint, at any size. An example without a bottom edge, such as a hill, needs a box that reaches the ground.
             --to-layer <name> The layer to paint the art on, if it isn't the one the example's art is on. Collision stays on its own layer.
@@ -322,7 +353,7 @@ static class Help
             "Run several edit commands, one per line of a file or stdin, on one map",
             "tmxcli batch <in.tmx> <out.tmx> (--file <path> | --stdin)\n       tmxcli batch <new.tmx> (--file <path> | --stdin), with new-map as the first line",
             $$"""
-            Each line is a set, replace, block, cut, move, copy, layer, resize, insert, object or map-tileset command without "tmxcli" and without the map paths:
+            Each line is a set, replace, paint, block, cut, move, copy, layer, resize, insert, object or map-tileset command without "tmxcli" and without the map paths:
               copy --all-layers --box 42,38,21,8 --to 42,24
               set --layer "Object Layer" --at 3,4 --clear
             To make a new map, give only its path and start with a line such as: new-map --like Level1.tmx --size 60,20
@@ -421,7 +452,7 @@ static class Help
             """,
             "tmxcli tile Cave.tsx Cave.tsx --box 4,2,4,1 --type SolidCollision --polygon \"0,16 64,0 64,16\""),
         new("terrain",
-            "Say which tiles are the edges, corners, inside and slopes of a terrain, or have it suggested",
+            "Say which tiles are the edges, corners, inside and slopes of a terrain, for \"tmxcli paint\", or have it suggested",
             "tmxcli terrain <in.tsx> <out.tsx> --name <terrain> [(--box x,y,w,h | --id <id>)... [--from <map.tmx> [--layer <name>]...] [--fill <id>]] [--role <ids>=<role>]... [--remove <id>]...",
             """
             The roles are stored as Tiled's own terrain sets, which Tiled's terrain brush uses too.

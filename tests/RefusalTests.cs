@@ -55,7 +55,7 @@ public class RefusalTests
     public void AnUnknownOption() => Refuses("unknown option --layr", "info", map, "--layr", "L");
 
     [Fact]
-    public void AnUnknownCommand() => Refuses("unknown command: paint", "paint", map);
+    public void AnUnknownCommand() => Refuses("unknown command: scribble", "scribble", map);
 
     [Fact]
     public void AnOutputFolderWhereTilesetsDontResolve() => Refuses("would not resolve",

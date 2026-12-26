@@ -19,7 +19,7 @@ static class BlockCommands
     static string CutOut(TmxMap map, Arguments args, MapEditor editor)
     {
         var box = CellBox.Parse(map, args.Require("box"));
-        if (Patches(map, args) != null) throw new CliError("cut needs examples that are rectangles; a --like has a patch with an irregular outline, whose tiles only \"tmxcli block\" uses");
+        if (Patches(map, args) != null) throw new CliError("cut needs examples that are rectangles; a --like has a patch with an irregular outline, for which \"tmxcli paint --like\" with --erase takes terrain away");
         var painter = new BlockPainter(map, Examples(map, args), isCut: true);
         painter.Cut(box, args.Get("to-layer"));
         return painter.Save(editor);
@@ -73,7 +73,7 @@ static class BlockCommands
             uint[] CellsOf(string name) => cells.TryGetValue(name, out var gids) ? gids : cells[name] = [.. map.FindLayer(name).Gids];
         }
 
-        static CliError Irregular() => new("a patch with an irregular outline keeps its size and shape when it moves: pass only --box and --to x,y. For another size, move it away and paint a new one with \"tmxcli block\"");
+        static CliError Irregular() => new("a patch with an irregular outline keeps its size and shape when it moves: pass only --box and --to x,y. For another size, move it away and paint a new one with \"tmxcli paint\"");
 
         void MoveObjects(Thing thing)
         {
