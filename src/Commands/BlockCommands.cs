@@ -57,18 +57,18 @@ static class BlockCommands
             return painter.Save(editor) + $"\nalso in the box, but not moved{(isResized ? " because the size changes" : "")}: {rest.Contents}";
         rest.Put(map, painter.CellsOfLayer, next.Left, next.Top).ToList().ForEach(painter.Note);
         MoveObjects(rest);
-        return string.Join("\n", [painter.Save(editor), .. rest.Describe()]);
+        return string.Join("\n", [painter.Save(editor), .. rest.Describe("move", next.Left, next.Top)]);
 
         string MoveThing()
         {
             var thing = new Thing(map, box, only, [], refuse: true);
-            if (thing.IsEmpty) throw new CliError($"nothing stands out from the ground in {box}");
+            if (thing.IsEmpty) throw thing.Nothing("move", next.Left, next.Top);
             var cells = new Dictionary<string, uint[]>();
             var guessed = thing.TakeAway(CellsOf, under);
             if (under == null) thing.PutCollisionBack(CellsOf);
             string[] notes = [.. guessed, .. thing.Put(map, CellsOf, next.Left, next.Top)];
             MoveObjects(thing);
-            return string.Join("\n", [editor.SetCells(cells), .. thing.Describe(), .. notes]);
+            return string.Join("\n", [editor.SetCells(cells), .. thing.Describe("move", next.Left, next.Top), .. notes]);
 
             uint[] CellsOf(string name) => cells.TryGetValue(name, out var gids) ? gids : cells[name] = [.. map.FindLayer(name).Gids];
         }

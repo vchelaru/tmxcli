@@ -9,6 +9,8 @@ class Thing
     readonly TmxMap map;
     readonly CellBox box;
     readonly List<string> left = [];
+    /// <summary>The cells left behind that may be part of it after all.</summary>
+    readonly List<(Layer Layer, List<int> Cells)> doubtful = [];
 
     /// <summary>Its cells by layer.</summary>
     public List<(Layer Layer, List<int> Cells)> Parts { get; } = [];
@@ -34,7 +36,7 @@ class Thing
             else elsewhere.Add(layer);
         if (elsewhere.Count > 0 && Parts.Count == 0 && refuse)
             throw new CliError($"the only thing in {box} is on {string.Join(", ", elsewhere.Select(l => Text.Quote(l.Name)))}, which moves at another speed than the map, so it isn't seen at these cells in the game. Pass --layer for it anyway");
-        left.AddRange(elsewhere.Select(l => $"{Text.Quote(l.Name)}: it moves at another speed than the map"));
+        foreach (var layer in elsewhere) Leave(layer, [], "it moves at another speed than the map", isDoubtful: true);
         // A single tile like others in the map, such as a tuft of grass beside a tree, isn't part of a bigger thing.
         foreach (var (layer, cells) in Parts.ToArray())
         {
@@ -43,16 +45,24 @@ class Thing
             if (only != null || loose.Count == 0) continue;
             cells.RemoveAll(loose.Contains);
             left.Add($"{Text.Quote(layer.Name)} {loose.Count} cells: a single tile that is elsewhere in the map too");
+            doubtful.Add((layer, loose));
         }
         Parts.RemoveAll(p => p.Cells.Count == 0);
         // What a tile on the ground belongs to shows where else it is: ground is also there without the thing.
         var core = Parts.SelectMany(p => p.Cells.Select(i => (p.Layer, Cell: i))).ToArray();
+        // Such as the middle of a shadow, or flowers in a fence.
+        var enclosed = Enclosed(core.Select(c => c.Cell).ToHashSet());
         foreach (var layer in surfaces)
         {
             var around = ring.Select(i => layer.Gids[i]).ToHashSet();
-            var cells = Filled(layer).Where(i => !around.Contains(layer.Gids[i]) && !IsElsewhereWithout(layer, i, core)).ToList();
+            var different = Filled(layer).Where(i => !around.Contains(layer.Gids[i])).ToList();
+            var cells = different.Where(i => !IsElsewhereWithout(layer, i, core) || enclosed.Contains(i)).ToList();
             if (cells.Count > 0) { Parts.Add((layer, cells)); grounds.Add(layer); }
-            Leave(layer, cells, "ground");
+            var unlike = different.Except(cells).ToList();
+            Leave(layer, [.. cells, .. unlike], "ground, since the layer is filled all around the box");
+            if (unlike.Count == 0) continue;
+            left.Add($"{Text.Quote(layer.Name)} {unlike.Count} cells: unlike the ground around the box, but elsewhere in the map without this thing:\n{string.Join("\n", CellList.Lines(map.Width, unlike).Select(l => "  " + l))}");
+            doubtful.Add((layer, unlike));
         }
         var art = Parts.SelectMany(p => p.Cells).ToHashSet();
         foreach (var layer in collisions) AddCollision(layer, art, only != null);
@@ -71,9 +81,22 @@ class Thing
 
     bool IsCollision(Layer layer) => !layer.Visible || Filled(layer).All(i => map.TypeOf(layer.Gids[i]) != null);
 
-    void Leave(Layer layer, List<int> taken, string why)
+    void Leave(Layer layer, List<int> taken, string why, bool isDoubtful = false)
     {
-        if (Filled(layer).Except(taken).ToList() is { Count: > 0 } cells) left.Add($"{Text.Quote(layer.Name)} {cells.Count} cells: {why}");
+        if (Filled(layer).Except(taken).ToList() is not { Count: > 0 } cells) return;
+        left.Add($"{Text.Quote(layer.Name)} {cells.Count} cells: {why}");
+        if (isDoubtful) doubtful.Add((layer, cells));
+    }
+
+    /// <summary>The cells of the box from which every way out, up, down, left or right, goes over these cells.</summary>
+    HashSet<int> Enclosed(HashSet<int> cells)
+    {
+        var inside = Cells.Where(i => !cells.Contains(i)).ToHashSet();
+        var open = new Queue<int>(inside.Where(i => i % map.Width == box.Left || i % map.Width == box.Right - 1 || i / map.Width == box.Top || i / map.Width == box.Bottom - 1));
+        while (open.TryDequeue(out var i))
+            if (inside.Remove(i))
+                foreach (var next in new[] { i - 1, i + 1, i - map.Width, i + map.Width }) if (inside.Contains(next)) open.Enqueue(next);
+        return inside;
     }
 
     /// <summary>Adds what lies in the box on a layer without ground. Something that goes on past the box is cut only when the layer was named.</summary>
@@ -91,7 +114,7 @@ class Thing
             if (refuse) cells.AddRange(TouchingPart(layer, piece));
         }
         if (cells.Count > 0) Parts.Add((layer, [.. cells.Order()]));
-        Leave(layer, cells, "goes on past the box");
+        Leave(layer, cells, "goes on past the box", isDoubtful: true);
     }
 
     /// <summary>The cells of a thing that touches something bigger on its layer, such as a tree at the edge of a forest: those with tiles that aren't beside the box, nor elsewhere without the thing.</summary>
@@ -132,7 +155,7 @@ class Thing
     {
         var cells = Pieces(layer).SelectMany(p => isNamed || p.All(IsInBox) ? p.Where(IsInBox) : p.Where(i => IsInBox(i) && art.Contains(i) && !GoesThrough(layer, i))).Order().ToList();
         if (cells.Count > 0) Parts.Add((layer, cells));
-        Leave(layer, cells, "goes on past the box");
+        Leave(layer, cells, "goes on past the box", isDoubtful: true);
     }
 
     /// <summary>Whether a layer's cells go on through the box from one side to the other at a cell.</summary>
@@ -184,10 +207,23 @@ class Thing
     public string Contents => string.Join(", ", Parts.Select(p => $"{Text.Quote(p.Layer.Name)} {p.Cells.Count} cells").Concat(Objects.Length > 0 ? [$"objects {Ids(Objects)}"] : []));
 
     /// <summary>What to print: what was taken and what was left where it is.</summary>
-    public IEnumerable<string> Describe()
+    /// <param name="command">The command that takes it, for one that takes the rest.</param>
+    public IEnumerable<string> Describe(string command, int toX, int toY)
     {
         yield return $"took from {box}: {Contents}";
-        if (left.Count > 0) yield return $"left there:\n{string.Join("\n", left.Select(l => "  " + l))}";
+        if (left.Count > 0) yield return $"left there:\n{Left}";
+        if (doubtful.Count > 0) yield return Rest("if some of that belongs to it", command, toX, toY);
+    }
+
+    string Left => string.Join("\n", left.Select(l => "  " + l));
+
+    /// <summary>What to say when nothing in the box is a thing: why, by layer, and how to take it anyway.</summary>
+    public CliError Nothing(string command, int toX, int toY) => new($"nothing stands out from the ground in {box}{(left.Count > 0 ? $":\n{Left}" : ", which is empty")}{(doubtful.Count > 0 ? "\n" + Rest("to take it anyway", command, toX, toY) : "")}");
+
+    string Rest(string when, string command, int toX, int toY)
+    {
+        var bounds = CellList.Bounds(map.Width, [.. doubtful.SelectMany(d => d.Cells)]);
+        return $"{when}: {command} {string.Join(" ", doubtful.Select(d => d.Layer.Name).Distinct().Select(n => $"--layer {Text.Quote(n)}"))} --box {bounds} --to {toX + bounds.Left - box.Left},{toY + bounds.Top - box.Top}";
     }
 
     /// <summary>Takes its cells out of the map and puts back what belongs under them.</summary>

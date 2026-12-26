@@ -47,10 +47,10 @@ static class CopyCommand
         var (toX, toY) = CellBox.ParsePair(args.Require("to"));
         new CellBox(toX, toY, toX + box.Width, toY + box.Height).InsideOf(map);
         var thing = new Thing(source, box, null, [], refuse: true);
-        if (thing.IsEmpty) throw new CliError($"nothing stands out from the ground in {box}. --layer <name> or --all-layers copies the ground too");
+        if (thing.IsEmpty) throw thing.Nothing("copy", toX, toY);
         var cells = new Dictionary<string, uint[]>();
         var notes = thing.Put(map, name => cells.TryGetValue(name, out var gids) ? gids : cells[name] = [.. map.FindLayer(name).Gids], toX, toY);
-        string[] output = [.. thing.Describe(), .. notes];
+        string[] output = [.. thing.Describe("copy", toX, toY), .. notes];
         var copies = editor.CopyObjects(source, thing.Objects, (toX - box.Left) * map.TileWidth, (toY - box.Top) * map.TileHeight);
         return string.Join("\n", [editor.SetCells(cells), .. copies.Length > 0 ? [DescribeCopies(copies)] : Array.Empty<string>(), .. output]);
     }

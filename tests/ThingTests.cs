@@ -122,7 +122,7 @@ public class ThingTests : LetterMaps
         File.WriteAllText(map, File.ReadAllText(map).Replace("name=\"Deco\"", "name=\"Deco\" parallaxx=\"0.5\""));
         Edit("move", map, "--box 1,0,2,3 --to 6,2");
         Assert.Equal(Rows(map, "Deco"), Rows(edited, "Deco"));
-        Assert.Contains("Deco: it moves at another speed than the map", output);
+        Assert.Contains("cells: it moves at another speed than the map", output);
     }
 
     [Fact]
@@ -197,5 +197,31 @@ public class ThingTests : LetterMaps
         var map = Tree();
         File.WriteAllText(map, File.ReadAllText(map).Replace("name=\"Deco\"", "name=\"Deco\" offsetx=\"3\" offsety=\"-2\""));
         Assert.Matches("Deco .*offsetx=3 offsety=-2", Cli.Run("info", map));
+    }
+
+    [Fact]
+    public void TakesTheMiddleOfAShadowWhoseTileIsElsewhereInTheGroundToo()
+    {
+        var map = Map(("Ground", "kkkkkkkkkkkkk/kkqkkkkkkkkkk/kkkkkkkkkkkqk/kkkkkkkkkkkkk/kkkkkkkkkkkkk"), ("Deco", ".aaa........./.a.a........./.aaa........./............./............."));
+        Edit("move", map, "--box 1,0,3,3 --to 6,2");
+        Assert.Equal("kkkkkkkkkkkkk/kkkkkkkkkkkkk/kkkkkkkkkkkqk/kkkkkkkqkkkkk/kkkkkkkkkkkkk", Rows(edited, "Ground"));
+    }
+
+    [Fact]
+    public void NamesGroundUnlikeTheRestAndTheCommandThatTakesIt()
+    {
+        // The q right under the trunk could be a shadow, but it is also somewhere else.
+        Edit("copy", Map(("Ground", "kkkkkkkkkk/kkkkkkkkkk/kkqkkkkkqk/kkkkkkkkkk/kkkkkkkkkk"), ("Deco", ".ab......./.de......./........../........../..........")), "--box 1,0,3,3 --to 5,1");
+        Assert.Contains("Ground 1 cells: unlike the ground around the box, but elsewhere in the map without this thing:\n    2: 2\nif some of that belongs to it: copy --layer Ground --box 2,2,1,1 --to 6,3", output);
+    }
+
+    [Fact]
+    public void SaysByLayerWhyNothingStandsOutAndHowToTakeItAnyway()
+    {
+        // A fence s that goes on above and below the box, with collision.
+        var error = Error("copy", Map(("Ground", "kkkkk/kkkkk/kkkkk/kkkkk/kkkkk/kkkkk/kkkkk/kkkkk/kkkkk"), ("Deco", ".s.../.s.../.s.../.s.../.s.../.s.../.s.../.s.../.s..."), ("Collision", ".X.../.X.../.X.../.X.../.X.../.X.../.X.../.X.../.X...")), "--box 0,4,3,1 --to 2,7");
+        Assert.Contains("  Deco 1 cells: goes on past the box", error);
+        Assert.Contains("  Ground 3 cells: ground, since the layer is filled all around the box", error);
+        Assert.Contains("to take it anyway: copy --layer Deco --layer Collision --box 1,4,1,1 --to 3,7", error);
     }
 }
