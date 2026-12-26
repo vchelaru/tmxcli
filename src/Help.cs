@@ -245,8 +245,8 @@ static class Help
             """,
             "tmxcli objects Level1Map.tmx"),
         new("object",
-            "Add, change or remove an object",
-            "tmxcli object <in.tmx> <out.tmx> (--add <shape> --group <name> | --copy <id> | --set <id> | --remove <id>) (--cell x,y | --at x,y) [options]",
+            "Add, copy, place, change or remove an object, such as an enemy or door",
+            "tmxcli object <in.tmx> <out.tmx> (--add <shape> --group <name> | --copy <id> | --set <id> | --remove <id>) [--cell x,y | --at x,y] [options]",
             $$"""
             --add <shape>   tile, rectangle, point, polygon or polyline. Needs a place, --tile for a tile, and --points for the last two.
             --copy <id>     Add another object like this one, such as one more enemy, at a new place. It has no name unless --name gives one,
