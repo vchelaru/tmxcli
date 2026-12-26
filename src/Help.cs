@@ -108,6 +108,7 @@ static class Help
                              collision clear their cells. Write several = in the order they apply.
             --view "<title>=<changes>"
                              Repeat to put several views in one picture, each under its title. Each starts from what --layers left.
+                             A title that has "=" in it and no changes after it needs another "=" at its end.
             --ids            Show which tile is where: one enlarged panel per tile layer, hidden ones included, with each cell's tile id at
                              its top and its flips (H, V, D) at its bottom. Cell x runs along the top and y down the side, so both can go
                              straight into set or copy. A panel's title gives its layer and tileset; if it mixes tilesets, a letter in each
@@ -180,6 +181,9 @@ static class Help
             Terrain goes on past the border of the map. Erased cells become empty, or the most common tile around the terrain on a filled layer.
             If a cell needs a tile that isn't there, nothing is painted. The message names the role and the
             cells, and shows the nearest shape that has all its tiles, if there is one that is much like it.
+            Where no plain tile fits, a mirrored one is used if the tileset allows that or the map with the example does it, such as the top
+            edge upside down below an overhang. The output names those cells, and the places where hardly any of the terrain is seen since
+            its edge tiles are mostly the ground around it.
 
             Example: a hill with a slope on each side, on ground whose top row is 17:
               tmxcli paint Level1.tmx Level1.tmx --terrain Grass --at 20,15 --draw '../##\..|./####\.'
@@ -310,7 +314,7 @@ static class Help
             adds in front of the first, and the map's width or height adds after the last.
             Pick a place where nothing that should stay whole is cut, such as a tree or door. The output lists the things and patches it goes
             through, the rows of each layer that don't repeat there, and the rows whose new cells lack a tile that is on both sides. It
-            names a place nearby that cuts nothing, if there is one. It also says when a pattern doesn't line up again behind the new
+            names a place nearby that cuts nothing, if there is one, and says so when nothing needs to be fixed. It also says when a pattern doesn't line up again behind the new
             cells, and which counts would.
             {{Output}}
             """,
@@ -435,14 +439,17 @@ static class Help
             "tmxcli refresh-tileset Cave.tsx Cave.tsx --map Level1.tmx --map Level2.tmx"),
         new("tileset",
             "List or draw a .tsx tileset's tiles with their type, collision shape, terrain role, animation and properties",
-            "tmxcli tileset <set.tsx> [--box x,y,w,h]... [--id <id>]... [--type <type>], or tmxcli tileset <set.tsx> --picture <out.png> [--box x,y,w,h]",
+            "tmxcli tileset <set.tsx> [--box x,y,w,h]... [--id <id>]... [--type <type>], or tmxcli tileset <set.tsx> --picture <out.png> [--box x,y,w,h] [--outline]",
             """
             Lists the tiles that have any of these. "animated" marks the tile that holds an animation; "aecli describe <set.tsx>" shows and
             "aecli edit" changes its frames. "Grass=top-left" is the tile's role in the terrain Grass, as "tmxcli terrain --help" explains them;
             a list of eight numbers is a terrain made in Tiled that isn't in those terms.
-            A slope whose shape misses the next one by a few pixels is named at the end.
-            --picture <out.png>   Draw the tileset enlarged instead: every tile with its id, its collision shape in the color of its type, a
-                                  yellow line on each side where its terrain ends and a yellow square in an inner corner.
+            "Grass/H=under:85" is its role when it is mirrored.
+            A slope whose shape misses the next one by a few pixels is named at the end, with the command that corrects it.
+            --picture <out.png>   Draw the tileset enlarged instead: every tile with its id above it, its collision shape in the color of its
+                                  type, a yellow line beside each side where its terrain ends and a yellow square at an inner corner. Below
+                                  the tiles is each slope on top of the tile that goes under it.
+            --outline             Draw only the outlines of the collision, so that the art's colors stay visible.
             --box x,y,w,h         Only these tiles, in columns and rows of the image.
             """,
             "tmxcli tileset Cave.tsx --picture cave-check.png"),
@@ -486,8 +493,12 @@ static class Help
               inner-top-left          the terrain is on all four sides, but not in the cell up and to the left. Join with +: top+inner-bottom-left
               slope                   its collision shape tells the height at each side
               under:<id>[,<id>...]    goes below those slopes, whose art reaches into it. Slopes that share one such tile share all of them
+                                    A mirrored tile is written 142/H, 142/V or 142/HV: --role 142/H=under:85. Its plain one gets the mirrored
+                                    role, or keeps its own slopes. This allows mirrored tiles in the whole tileset, as Tiled's "Allowed
+                                    Transformations" does, so any role without a tile then gets the mirrored one of the opposite role.
             --find-under            Look through the whole image for the tiles that go below the slopes, by comparing the edge pixels. A tile that is
-                                    there already stays unless another one fits better, or the slope needs none.
+                                    there already stays unless another one fits better, or the slope needs none. A mirrored tile is taken
+                                    where it fits clearly better than any plain one.
             --remove <id>           Take a tile out of the terrain. Repeat for more.
             Each suggestion says what it comes from, and CHECK when that isn't clear. Look at "tmxcli tileset --picture" afterwards.
             Slopes are in a set of their own, "<terrain> slopes", so that Tiled's brush doesn't mix them with corners.

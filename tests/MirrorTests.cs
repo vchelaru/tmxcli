@@ -193,7 +193,12 @@ public class MirrorTests : LetterMaps
         // On ground they stay.
         Assert.Contains("/.deef..deef", Paint(map, "--like 0,0,6,4 --box 7,2,4,2"));
         Assert.DoesNotContain("mirrored", output);
-        // So does one whose side is in the open where only ground was: a from above has the same side.
+        // The same when that ground is on another layer.
+        map = Map(("Back", "............../............../............../............../kkkkkkkkkkkkkk"), ("Art", "............../.abbc........./.deef........./.deef........./.............."), ("Coll", "............../.XXXX........./.XXXX........./.XXXX........./XXXXXXXXXXXXXX"));
+        AddMirrored(map, isSolid: true);
+        Edit("paint", map, overhang + " --layer Art");
+        Assert.Contains("mirrored", output);
+        // A tile stays too when only its side is in the open where ground was: a from above has the same side.
         map = Map(("Art", "............../.abbc........./kdeef........./kdeef........./kkkkkkkkkkkkkk"), ("Coll", "............../.XXXX........./XXXXX........./XXXXX........./XXXXXXXXXXXXXX"));
         AddMirrored(map, isSolid: true);
         Assert.Contains("/kdeef..deef", Paint(map, "--like 1,0,5,4 --box 7,2,4,2"));

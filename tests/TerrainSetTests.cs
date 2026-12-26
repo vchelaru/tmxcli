@@ -232,7 +232,7 @@ public class TerrainSetTests
         {
             var (tile, x) = (px / size, px % size);
             if (hasTwo && tile == 5) tile = 1;
-            if (hasTwo && (tile, x, y) == (3, 0, 0)) return earth;
+            if (hasTwo && (tile, x, y) == (3, 0, 0)) return 0x3040f0ff;
             var deep = tile switch { 0 => x + y - size + 1, 1 or 6 or 7 => x + y + 1, 2 => y - x, 3 => y + size - x, 5 => y, _ => 99 };
             return deep < 0 ? 0 : deep < band || (tile == 6 && x > size - 4) || (tile == 7 && y > size - 4) ? moss : earth;
         }), file, "--tile-size", $"{size},{size}", "--name", "h");
