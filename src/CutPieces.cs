@@ -12,7 +12,9 @@ static class CutPieces
 
     /// <returns>What to print for each: its layer and box.</returns>
     public static string[] At(TmxMap map, bool isColumns, int at) => [.. known.GetValue(map, Find)
-        .Where(p => (isColumns ? p.Box.Left < at && p.Box.Right > at : p.Box.Top < at && p.Box.Bottom > at) && !Repeats(map, p.Layer, p.Box, isColumns)).Select(p => $"{Text.Quote(p.Layer.Name)} {p.Box}")];
+        .Where(p => (isColumns ? p.Box.Left < at && p.Box.Right > at : p.Box.Top < at && p.Box.Bottom > at)
+            // What goes from one edge of the map to the other is a road or a floor.
+            && (isColumns ? p.Box.Width < map.Width : p.Box.Height < map.Height) && !Repeats(map, p.Layer, p.Box, isColumns)).Select(p => $"{Text.Quote(p.Layer.Name)} {p.Box}")];
 
     /// <summary>Whether a piece is the same thing again and again in this direction, such as a fence, so that it can be longer.</summary>
     static bool Repeats(TmxMap map, Layer layer, CellBox box, bool isColumns)

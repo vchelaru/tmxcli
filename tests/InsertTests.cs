@@ -117,4 +117,11 @@ public class InsertTests : LetterMaps
         Edit("insert", Map(("Ground", row)), "--columns 40 --at 20");
         Assert.DoesNotContain("lack", output);
     }
+
+    [Fact]
+    public void WhatGoesFromEdgeToEdgeIsNotAThing()
+    {
+        Edit("insert", Map(("Deco", "........../stuvwxyz01/..........")), "--columns 2 --at 5");
+        Assert.DoesNotContain("go through", output);
+    }
 }
