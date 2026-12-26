@@ -43,6 +43,11 @@ static class InsertCommand
         }
 
         var output = new List<string> { $"{map.Width}x{map.Height} -> {width}x{height}: {count} {axis} at {at}, which continue the pattern beside them" };
+        if (Places.Unknown(fills) > 0)
+        {
+            output.Add($"couldn't continue these, since they don't repeat at {at}; the new cells there are empty, or like the cell before them where the layer has no gaps. Check them:");
+            output.AddRange(Problems(Problem.Unknown));
+        }
         if (map.Objects.Length > 0) output.Add($"{moved} of {map.Objects.Length} objects moved along");
         if (crossing.Count > 0) output.Add($"objects that cross the place stay where they are: {string.Join(", ", crossing)}");
         var seams = fills.SelectMany(f => f).Where(f => f.Problem == Problem.Seam).Select(f => f.Period).Distinct().Order().ToArray();
@@ -61,11 +66,6 @@ static class InsertCommand
         if (cut.Length > 0) output.AddRange([$"the new {axis} go through these, which are longer now; look at them, or insert somewhere else:", .. cut.Select(c => $"  {c}")]);
         var repeated = at == 0 || at == length ? [] : place.Repeated(at, fills);
         if (repeated.Length > 0) output.AddRange([$"these end at {at} and the new {axis} repeat their end; insert somewhere else, or clear it away:", .. repeated.Select(c => $"  {c}")]);
-        if (Places.Unknown(fills) > 0)
-        {
-            output.Add($"couldn't continue these, since they don't repeat at {at}; the new cells there are empty, or like the cell before them where the layer has no gaps. Check them:");
-            output.AddRange(Problems(Problem.Unknown));
-        }
         if (place.Open(at, fills) is > 0 and var open)
         {
             var better = place.Best(Math.Max(1, at - 32), Math.Min(length - 1, at + 32), at);
@@ -78,7 +78,8 @@ static class InsertCommand
 
         IEnumerable<string> LackingRows(Layer layer, Filled[] filled)
         {
-            var rows = Enumerable.Range(0, lines).Select(i => (Line: i, Tiles: Pattern.Lacking(place.LineOf(layer, i), at, filled[i].Cells))).Where(r => r.Tiles.Length > 0).ToArray();
+            // Those that couldn't be continued are listed already.
+            var rows = Enumerable.Range(0, lines).Where(i => filled[i].Problem != Problem.Unknown).Select(i => (Line: i, Tiles: Pattern.Lacking(place.LineOf(layer, i), at, filled[i].Cells))).Where(r => r.Tiles.Length > 0).ToArray();
             var tiles = rows.SelectMany(r => r.Tiles).Distinct().ToArray();
             if (rows.Length > 0) yield return $"  {Text.Quote(layer.Name)} {lineName} {CellList.Runs(rows.Select(r => r.Line))}: {string.Join(", ", tiles.Take(4).Select(map.TileName))}{(tiles.Length > 4 ? $" and {tiles.Length - 4} more" : "")}";
         }
@@ -91,7 +92,8 @@ static class InsertCommand
 
     public enum Problem { None, Seam, EndsBefore, EndsAfter, Unknown }
 
-    public record struct Filled(uint[] Cells, int Period, Problem Problem);
+    /// <param name="IsApart">Whether it follows the other side than the rest, so that an edge across the lines may be crooked.</param>
+    public record struct Filled(uint[] Cells, int Period, Problem Problem, bool IsApart = false);
 
     /// <summary>What an insert does at each place.</summary>
     public class Places(TmxMap map, bool isColumns, int count)
@@ -106,7 +108,7 @@ static class InsertCommand
             .OrderBy(p => p.Open).ThenBy(p => Math.Abs(p.At - near)).FirstOrDefault((At: near, Open: int.MaxValue));
 
         // How much there is to repair after an insert there. Cutting or repeating a thing is worse than anything that can't be continued.
-        public int Open(int place, Filled[][] filled) => Unknown(filled) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length + Repeated(place, filled).Length);
+        public int Open(int place, Filled[][] filled) => Unknown(filled) + filled.Sum(f => f.Count(c => c.IsApart)) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length + Repeated(place, filled).Length);
 
         public string[] Repeated(int place, Filled[][] filled) => CutPieces.Repeated(map, isColumns, place, (layer, line) => filled[layer][line].Cells);
 
@@ -129,8 +131,12 @@ static class InsertCommand
             // Something ends here. All lines and layers follow the same side, so that it stays straight and art and collision stay together.
             var isAfter = ends.Count(e => e.After != null) > ends.Count(e => e.Before != null);
             foreach (var (l, line, cells, before, after) in ends)
-                all[l][line] = (isAfter ? after : before) is { } fill ? new(fill.Cells, fill.Period, place == 0 || place == length ? Problem.None : isAfter ? Problem.EndsAfter : Problem.EndsBefore)
+            {
+                // A line without gaps can't stay empty, so the other side is better than nothing.
+                var takesAfter = (isAfter ? after : before) != null || !Pattern.IsFilled(cells, place) ? isAfter : !isAfter;
+                all[l][line] = (takesAfter ? after : before) is { } fill ? new(fill.Cells, fill.Period, place == 0 || place == length ? Problem.None : takesAfter ? Problem.EndsAfter : Problem.EndsBefore, takesAfter != isAfter)
                     : new([.. Enumerable.Repeat(Pattern.IsFilled(cells, place) ? cells[place - 1] : 0, count)], 1, Problem.Unknown);
+            }
             return all;
         }
 

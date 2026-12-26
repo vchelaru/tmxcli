@@ -470,7 +470,7 @@ static class Help
               top, left, top-left     the sides where the terrain ends, so top-left is an outer corner and left-right a pillar's middle
               inner-top-left          the terrain is on all four sides, but not in the cell up and to the left. Join with +: top+inner-bottom-left
               slope                   its collision shape tells the height at each side
-              under:<id>[,<id>...]    goes below those slopes, whose art reaches into it
+              under:<id>[,<id>...]    goes below those slopes, whose art reaches into it. Slopes that share one such tile share all of them
             --remove <id>           Take a tile out of the terrain. Repeat for more.
             Each suggestion says what it comes from, and CHECK when that isn't clear. Look at "tmxcli tileset --picture" afterwards.
             Slopes are in a set of their own, "<terrain> slopes", so that Tiled's brush doesn't mix them with corners.
@@ -507,10 +507,11 @@ static class Help
             "tmxcli check <map.tmx> [--against <old.tmx>] [--box x,y,w,h] [--engine frb1|frb2] [--type <type>]...",
             $$"""
             Learns from the map which tiles are terrain: those that have collision in at least 80% of the cells where they are seen. Tiles
-            that have it in at most 20% are scenery, such as backgrounds and decoration. Lists two kinds of cells:
+            that have it in at most 20% are scenery, such as backgrounds and decoration. Lists three kinds of cells:
               terrain without collision   A terrain tile is seen, but nothing collides. The inside of a platform with only one-way
                                           collision on top is left out.
               collision without terrain   Something collides, but there is only scenery or nothing to see.
+              <type> inside terrain       A type that the map otherwise has only at the top of terrain, such as one-way collision, is below it.
             --against <old.tmx>  List only what is new since that version of the map, such as the file from before an edit. Columns and rows
                                  that were inserted or cut off since are matched first. New cells that continue what was listed before
                                  beside them are left out.

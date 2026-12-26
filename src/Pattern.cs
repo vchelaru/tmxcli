@@ -69,7 +69,12 @@ static class Pattern
         var exact = Best(line, from, to, Enumerable.Range(1, most).Where(p => before ? Same(line, at - 2 * p, at - p, p) : Same(line, at, at + p, p)));
         var unit = exact > 0 ? line.AsSpan(before ? at - exact : at, exact).ToArray() : null;
         if (unit == null && Best(line, from, to, Enumerable.Range(1, most / 2)) is > 0 and var rough && !line[from..to].Contains(0u) && Differences(line, from, to, rough) <= Odd)
+        {
             unit = Usual(line, from, to, rough, at);
+            // What is common a few cells away isn't what goes on here.
+            var near = Math.Min(to - from, Math.Max(4, 2 * rough));
+            if (Enumerable.Range(before ? at - near : at, near).Count(i => line[i] != unit[Mod(i - at, rough)]) > near / 2) unit = null;
+        }
         // What is after the place must follow the new cells without a seam.
         return unit == null ? null : Repeat(unit, count, before ? 0 : (unit.Length - count % unit.Length) % unit.Length);
     }

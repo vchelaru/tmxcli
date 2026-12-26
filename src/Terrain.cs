@@ -47,12 +47,31 @@ class Terrain
     /// Whether a cell without collision belongs to a platform that has another kind of collision only at its top, such as one-way.
     /// Its art is often the ground's.
     /// </summary>
-    public bool IsInsideOfPlatform(int cell)
+    public bool IsInsideOfPlatform(int cell) => PlatformAt(cell) != null;
+
+    /// <summary>The collision at the top of the platform that a cell without any is inside of, or null.</summary>
+    string? PlatformAt(int cell)
     {
-        if (Types[cell] != "" || TopAt(cell) is not var (layer, _)) return false;
+        if (Types[cell] != "" || TopAt(cell) is not var (layer, _)) return null;
         var above = cell;
         while (above >= 0 && Types[above] == "" && layer.Gids[above] != 0) above -= map.Width;
-        return above >= 0 && layer.Gids[above] != 0 && Types[above] != MainType;
+        return above >= 0 && layer.Gids[above] != 0 && Types[above] != MainType ? Types[above] : null;
+    }
+
+    /// <summary>
+    /// The cells inside a platform that have the kind of collision of its top, such as one-way, below cells with none. Only kinds that the
+    /// map has mostly at the top of terrain, which is where a layer's art begins, and not its usual collision.
+    /// </summary>
+    public IReadOnlyList<int> TopKindInside()
+    {
+        var found = new List<int>();
+        foreach (var kind in Enumerable.Range(0, Types.Length).Where(i => Types[i] != "" && Types[i] != MainType && ArtAt(i).Length > 0).GroupBy(i => Types[i]))
+            if (kind.Where(IsInside).ToArray() is { Length: > 0 } inside && inside.Length * 4 <= kind.Count()) found.AddRange(inside);
+        found.Sort();
+        return found;
+
+        Layer[] ArtAt(int cell) => [.. ArtLayers.Where(l => l.Gids[cell] != 0 && !IsScenery(l, l.Gids[cell]))];
+        bool IsInside(int cell) => cell >= map.Width && PlatformAt(cell - map.Width) == Types[cell] && ArtAt(cell).All(l => l.Gids[cell - map.Width] is not 0 and var above && !IsScenery(l, above));
     }
 
     /// <summary>The map's most common collision, which is that of its ground and walls.</summary>

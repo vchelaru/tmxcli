@@ -13,6 +13,21 @@ public class CheckAgainstTests : LetterMaps
     [Fact]
     public void ListsNothingThatWasThere() => Assert.StartsWith($"new since {map}: 0 cells; 9 others were like this before, or continue what was\ncollision rule", Check(map));
 
+    [Fact]
+    public void ListsOneWayCollisionInsideTerrain()
+    {
+        var map = Map(("Art", "............/abbbbc..abbc/deeeef..deef/deeeef..deef/kkkkkkkkkkkk"), ("Coll", "............/JJJJJJ..JJJJ/............/..J........./XXXXXXXXXXXX"));
+        Assert.Contains("JumpThroughCollision inside terrain: 1 cells. Elsewhere it is only at the top\n  3: 2\n", Cli.Run("check", map));
+        Assert.StartsWith($"new since {map}: 0 cells; 1 others", Cli.Run("check", map, "--against", map));
+    }
+
+    [Theory]
+    // A pool that is one deep, with a deeper place.
+    [InlineData("............/stttttttttts/kkkkttkkkkkk/kkkkkkkkkkkk", "............/JJJJJJJJJJJJ/XXXXJJXXXXXX/XXXXXXXXXXXX")]
+    // A crate on a ledge that can be jumped through.
+    [InlineData("..q........./abbbbbbbbbbc/............/kkkkkkkkkkkk", "..J........./JJJJJJJJJJJJ/............/XXXXXXXXXXXX")]
+    public void ThickPlatformsAreNoMistake(string art, string collision) => Assert.DoesNotContain("inside terrain", Cli.Run("check", Map(("Art", art), ("Coll", collision))));
+
     [Theory]
     [InlineData("--columns 3 --at 4", "9,1", "  1: 9")]
     [InlineData("--rows 2 --at 1", "4,3", "  3: 4")]

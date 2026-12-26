@@ -321,6 +321,31 @@ public class PaintTests : LetterMaps
     }
 
     [Fact]
+    public void OneWayCollisionIsOnlyAtTheTop()
+    {
+        // The ledge behind the hill has its collision in the hill's inner corner.
+        const string Hill = "................./...abc.........../...def.........../.absef.........../.ghhhi.........../.................", Hidden = "................./...JJJ.........../................./.JJJ............./................./.................";
+        var map = Map(("Back", "................./................./................./.qqq............./................./................."), ("Art", Hill), ("Coll", Hidden));
+        Assert.Equal("................./...abc......abc../...def......def../.absef..abbbsef../.ghhhi..ghhhhhi../.................", Paint(map, "--like 0,0,7,6 --layer Art --at 8,1 --draw ....###|....###|#######|#######"));
+        Assert.Equal("................./...JJJ......JJJ../................./.JJJ....JJJJ...../................./.................", Rows(edited, "Coll"));
+    }
+
+    [Fact]
+    public void WallsKeepTheirCollisionWhenTheBottomHasNone()
+    {
+        var map = Map(("Art", $"{Empty(30, 1)}/.abbbbbbbbbbc................./.deeeeeeeeeef................./.deeeeeeeeeef................./.ghhhhhhhhhhi................./{Empty(30, 1)}"),
+            ("Coll", $"{Empty(30, 1)}/.XXXXXXXXXXXX................./.X..........X................./.X..........X................./{Empty(30, 2)}"));
+        Paint(map, "--like 0,0,14,6 --at 16,1 --draw #####|#####|#####|#####");
+        Assert.Equal($"{Empty(30, 1)}/.XXXXXXXXXXXX...XXXXX........./.X..........X...X...X........./.X..........X...X...X........./{Empty(30, 2)}", Rows(edited, "Coll"));
+
+        // The corner inside of a step is part of the wall.
+        string[] step = ["....abbbc.", "....deeef.", ".abbseeef.", ".deeeeeef.", ".ghhhhhhi."], wall = ["....XXXXX.", "....X...X.", ".XXXX...X.", ".X......X.", ".........."];
+        string Twice(string[] rows, bool isTwice) => $"{Empty(20, 1)}/{string.Join("/", rows.Select(r => r + (isTwice ? r : Empty(10, 1))))}/{Empty(20, 1)}";
+        Assert.Equal(Twice(step, true), Paint(Map(("Art", Twice(step, false)), ("Coll", Twice(wall, false))), "--like 0,0,10,7 --at 11,1 --draw ...#####|...#####|########|########|########"));
+        Assert.Equal(Twice(wall, true), Rows(edited, "Coll"));
+    }
+
+    [Fact]
     public void PlainTilesInAnyOrderAreOneTerrain()
     {
         // The inside has 5 and e. 5 is also at the top once, since the map is untidy there, and that is no edge.

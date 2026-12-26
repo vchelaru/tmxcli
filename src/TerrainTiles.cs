@@ -307,6 +307,17 @@ class TerrainTiles
         }
         var byRole = level.GroupBy(s => s.Role).ToDictionary(g => g.Key, g => On(g.Select(s => s.Cell)));
         var bySlope = slopes.GroupBy(s => s.Slope).ToDictionary(g => g.Key, g => On(g.Select(s => s.Cell)));
+        foreach (var (l, layer) in layers.Index())
+        {
+            if (kinds[layer.Name] == null) continue;
+            // By the open sides, those below the top that mostly have nothing on this layer. What one of them has belongs to other terrain there.
+            var bare = level.Where(s => !s.Role.Open.HasFlag(Sides.Top) && TypeOn(layer, top[s.Cell]) == kinds[layer.Name]).GroupBy(s => s.Role.Open)
+                .ToDictionary(g => g.Key, g => g.Count(s => layer.Gids[s.Cell] != 0) * 2 < g.Count());
+            // Collision along the walls can be in the corners inside too.
+            if (bare.Any(b => b.Key != Sides.None && !b.Value)) bare.Remove(Sides.None);
+            foreach (var (role, tiles) in byRole)
+                if (bare.GetValueOrDefault(role.Open)) tiles[l] = 0;
+        }
         // A later example can have a layer that the first doesn't.
         var added = Enumerable.Range(0, layers.Length).Where(l => !Others.Contains(layers[l].Name) && byRole.Values.Concat(bySlope.Values).Any(c => c[l] is not (null or 0))).Select(l => layers[l].Name).ToArray();
         foreach (var known in companions.Values.Concat(slopeCompanions.Values)) known.AddRange(added.Select(_ => (uint?)null));
