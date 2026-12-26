@@ -195,8 +195,8 @@ public class BlockTests : LetterMaps
         const string art = "k.abc...../..eee...../bbbbbbbbbb/eeeeeeeeee", back = "~~~~~~~~~~/~~~~~~~~~~/~~~~~~~~~~/~~~~~~~~~~";
         const string solid = "..JJJ....X/.........X/XXXXXXXXXX/XXXXXXXXXX";
         string Check(string collision) => Cli.Run("check", Map(("Back", back), ("Art", art), ("Collision", collision)));
-        Assert.StartsWith("collision without terrain: 2 cells\n  0: 9\n  1: 9\ncollision rule: ", Check(solid));
-        Assert.StartsWith($"terrain without collision: 2 cells\n Art {Land}:4 x2\n  3: 6-7\ncollision rule: ", Check("..JJJ...../........../XXXXXXXXXX/XXXXXX..XX"));
+        Assert.StartsWith("collision without terrain: 2 cells\n  0: 9\n  1: 9\nhighest step up: none\nwidest gap: none\n  read as ground: SolidCollision; one-way: JumpThroughCollision\ncollision rule: ", Check(solid));
+        Assert.StartsWith($"terrain without collision: 2 cells\n Art {Land}:4 x2\n  3: 6-7\nhighest step up: none\nwidest gap: none\n  read as ground: SolidCollision; one-way: JumpThroughCollision\ncollision rule: ", Check("..JJJ...../........../XXXXXXXXXX/XXXXXX..XX"));
         Assert.StartsWith("art and collision agree\n", Check(solid.Replace(".X/", "../")));
     }
 

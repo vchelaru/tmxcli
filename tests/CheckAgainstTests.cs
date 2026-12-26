@@ -11,7 +11,7 @@ public class CheckAgainstTests : LetterMaps
     string Check(string changed) => Cli.Run("check", changed, "--against", map);
 
     [Fact]
-    public void ListsNothingThatWasThere() => Assert.StartsWith($"new since {map}: 0 cells; 9 others were like this before, or continue what was\ncollision rule", Check(map));
+    public void ListsNothingThatWasThere() => Assert.StartsWith($"new since {map}: 0 cells; 9 others were like this before, or continue what was\nhighest step up: none\nwidest gap: 1 cell, from 5,6 to 7,6\n  read as ground: SolidCollision\ncollision rule", Check(map));
 
     [Fact]
     public void ListsOneWayCollisionInsideTerrain()

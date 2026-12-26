@@ -28,11 +28,19 @@ class TerrainTiles
     /// <summary>The open sides of roles, as directions of the wangid, that an example showed with nothing beyond, and with tiles of something else.</summary>
     readonly HashSet<(TerrainRole Role, int Side)> seenOpen = [], seenAgainst = [];
     /// <summary>Kept here since many shapes can be tried with the same tiles.</summary>
-    public ThinTerrain Thin => thin ??= new(map, this);
+    public ThinTerrain Thin => thin ??= new(map, this, Pixels);
     ThinTerrain? thin;
+    public MapArt Pixels { get; }
     /// <summary>The map as it is before anything is painted, kept for the same reason.</summary>
     OpenCells Open => open ??= new(map);
     OpenCells? open;
+
+    /// <summary>What the example or the map mixes. Roles whose tiles have a probability in the tileset are left out.</summary>
+    readonly TileMix mix = new(), mirroredMix = new();
+    /// <summary>What stands on the terrain, by its layer. 0 is a place that has nothing.</summary>
+    public Lazy<(string Layer, TileMix Mix)[]> Standing { get; private set; } = new([]);
+    /// <summary>Tiles without a stored role that are in the middle of the terrain in the map, with the role they have there.</summary>
+    public (uint Gid, TerrainRole Role, int Count)[] WithoutRole { get; private set; } = [];
 
     /// <summary>The roles and the tiles that have a side in the open, with nothing solid on another layer there either.</summary>
     readonly HashSet<(TerrainRole Role, int Side)> inAir = [];
@@ -66,7 +74,7 @@ class TerrainTiles
     public string Include => isStored ? "give them roles too" : "add a --like box that has them";
     public List<string> Notes { get; } = [];
 
-    TerrainTiles(TmxMap map, string name, bool isStored, Func<string, string> remedy) => (this.map, Name, this.isStored, Remedy) = (map, name, isStored, remedy);
+    TerrainTiles(TmxMap map, string name, bool isStored, Func<string, string> remedy) => (this.map, Name, this.isStored, Remedy, Pixels) = (map, name, isStored, remedy, new(map));
 
     public bool Has(uint gid) => gid != 0 && members.Contains(isStored ? Gid.WithoutFlips(gid) : gid);
     public bool HasUnder(uint slope) => under.ContainsKey(slope);
@@ -118,7 +126,57 @@ class TerrainTiles
         && !flat.GetValueOrDefault(role, []).Any(c => tilesInAir.Contains((c.Gid, side)))
         && Gid.Mirrored.Any(f => found.Any(c => Gid.FlipsOf(c.Gid) == f) && MirroredSide(side, f) != side && inAir.Contains((role.Flip(f), MirroredSide(side, f)))) && Open.IsOpen(art, beside) ? found : [];
 
-    static int MirroredSide(int side, uint flips) => ((flips & Gid.H) != 0, (flips & Gid.V) != 0) switch { (true, true) => (side + 4) % 8, (true, false) => (8 - side) % 8, (false, true) => (12 - side) % 8, _ => side };
+    /// <summary>Whether a cell of the map has nothing solid.</summary>
+    public bool IsClear(int cell) => Open.IsClear(cell);
+
+    public static int MirroredSide(int side, uint flips) => ((flips & Gid.H) != 0, (flips & Gid.V) != 0) switch { (true, true) => (side + 4) % 8, (true, false) => (8 - side) % 8, (false, true) => (12 - side) % 8, _ => side };
+
+    /// <summary>What the tiles of a role are mixed like, or null when only their weights tell.</summary>
+    public MixRole? MixOf(TerrainRole role, bool isMirrored) => (isMirrored ? mirroredMix : mix) is var from && from.Mixes(role) ? new(from, role) : null;
+
+    public string MixReason(MixRole? from) => from == null ? "by their probability in the tileset" : isStored ? "as the map has them" : "as the example has them";
+
+    void MirrorMix()
+    {
+        foreach (var flip in Gid.Mirrored.Skip(1)) mirroredMix.SeeMirrored(mix, flip, (role, gid) => mirrored.GetValueOrDefault(role, []).Any(c => c.Gid == gid));
+    }
+
+    /// <summary>What <see cref="TileMix.See"/> takes: what is at the sides of a level cell.</summary>
+    static (uint, bool)?[] Beside(TerrainField field, uint[] gids, int cell)
+    {
+        var need = field.NeedAt(cell);
+        return [.. new[] { 0, 2, 4, 6 }.Select(d => field.Next(cell, d) is { } next ? (field.Ground[next] ? gids[next] : 0, field.Ground[next] && field.Slopes[next] == 0 && field.NeedAt(next) == need) : ((uint, bool)?)null)];
+    }
+
+    /// <summary>The role under which things that stand on terrain are counted.</summary>
+    public static readonly TerrainRole Top = new(Sides.Top, 0);
+
+    /// <summary>What stands on terrain, one cell high and without collision or a type, on each layer where most of its top has nothing. A part of something bigger is left out.</summary>
+    /// <param name="tops">The level cells with nothing of the terrain above.</param>
+    (string Layer, TileMix Mix)[] FindStanding(TmxMap source, Layer art, HashSet<int> tops, CollisionShape[][] shapes)
+    {
+        var found = new List<(string, TileMix)>();
+        var above = tops.Where(i => i >= source.Width).Select(i => i - source.Width).ToHashSet();
+        foreach (var layer in source.Layers.Where(l => l.Visible && l.MovesWithMap))
+        {
+            var things = above.Where(i => layer.Gids[i] != 0).ToHashSet();
+            if (things.Count * 2 >= above.Count) continue;
+            foreach (var start in things.Where(i => !Joins(i - 1, i)).ToArray())
+            {
+                var row = Enumerable.Range(start, source.Width - start % source.Width).TakeWhile(i => layer.Gids[i] != 0).ToArray();
+                if (!row.All(i => things.Contains(i) && shapes[i].Length == 0 && source.TypeOf(layer.Gids[i]) == null && (i < source.Width || layer.Gids[i - source.Width] == 0))) things.ExceptWith(row);
+            }
+            if (things.Count == 0) continue;
+            var mix = new TileMix();
+            foreach (var i in above.Order()) mix.See(Top, GidAt(i), [null, At(i, 1), null, At(i, -1)]);
+            found.Add((layer.Name, mix));
+
+            bool Joins(int left, int right) => right % source.Width != 0 && layer.Gids[left] != 0;
+            uint GidAt(int cell) => things.Contains(cell) ? map.Convert(source, layer.Gids[cell]) : 0;
+            (uint, bool)? At(int cell, int by) => (cell % source.Width + by) is var x && (x < 0 || x >= source.Width) ? null : above.Contains(cell + by) ? (GidAt(cell + by), true) : (0, false);
+        }
+        return [.. found];
+    }
 
     /// <summary>The tiles that have a role.</summary>
     public HashSet<uint> InUse => [.. flat.Values.SelectMany(c => c).Select(c => c.Gid)];
@@ -228,6 +286,7 @@ class TerrainTiles
                 if (result.Slopes.ContainsKey(slope | Gid.H)) Add(result.under, slope | Gid.H, choice with { Gid = choice.Gid | (Gid.FlipsOf(tile) ^ Gid.H) });
             }
 
+        HashSet<int>? withoutRole = null;
         // The layer that has most of it, and the cells there.
         var same = source.Tilesets.FirstOrDefault(t => t.Key == tileset.Key) ?? source.Tilesets.FirstOrDefault(tileset.IsCopyOf);
         var used = source.Layers.Select(l => (Layer: l, Cells: same == null ? [] : Enumerable.Range(0, l.Gids.Length).Where(i => IdAt(l, i) is { } id && result.members.Contains(map.GidOf(tileset, id))).ToArray()))
@@ -242,7 +301,23 @@ class TerrainTiles
         }
         result.LearnCompanions(source, art, [.. cells.SelectMany(i => result.RolesOf(map.GidOf(tileset, IdAt(art, i)!.Value) | Gid.FlipsOf(art.Gids[i])).Select(r => (i, r)))],
             [.. cells.Select(i => (Cell: i, Slope: result.SlopeOf(map.GidOf(tileset, IdAt(art, i)!.Value) | Gid.FlipsOf(art.Gids[i])))).Where(c => c.Slope != 0)]);
+
+        var gids = new uint[art.Gids.Length];
+        foreach (var i in cells) gids[i] = map.GidOf(tileset, IdAt(art, i)!.Value) | Gid.FlipsOf(art.Gids[i]);
+        var field = new TerrainField(source.Width, source.Height, [.. gids.Select(g => g != 0)], [.. gids.Select(result.SlopeOf)], result);
+        // A tile that isn't in its place, such as a top one inside, was left there by mistake.
+        var given = result.flat.Where(f => f.Value.Any(c => weights.ContainsKey(map.TileOf(c.Gid).Id))).Select(f => f.Key).ToHashSet();
+        var level = cells.Where(i => field.Slopes[i] == 0).ToArray();
+        foreach (var i in level)
+            if (field.NeedAt(i) is { Slope: 0 } need && !given.Contains(need.Role) && result.RolesOf(gids[i]).Contains(need.Role)) result.mix.See(need.Role, gids[i], Beside(field, gids, i));
+        result.MirrorMix();
+        result.Standing = new(() => result.FindStanding(source, art, [.. level.Where(i => field.NeedAt(i).Role.Open.HasFlag(Sides.Top))], OpenCells.ShapesOf(source)));
+        result.WithoutRole = [.. FindWithoutRole().GroupBy(i => (Gid: art.Gids[i], Role: TerrainRole.From(d => field.Next(i, d) is not { } next || field.Ground[next] || FindWithoutRole().Contains(next)))).Select(g => (g.Key.Gid, g.Key.Role, g.Count()))];
         return result;
+
+        // The terrain beside them goes on toward them, on two sides or more.
+        HashSet<int> FindWithoutRole() => withoutRole ??= [.. Enumerable.Range(0, gids.Length).Where(i => art.Gids[i] != 0 && !field.Ground[i]
+            && new[] { 0, 2, 4, 6 }.Where(d => field.Next(i, d) is { } next && field.Ground[next]).ToArray() is { Length: > 1 } sides && sides.All(d => result.RolesOf(gids[field.Next(i, d)!.Value]).Any(r => r.Reaches((d + 4) % 8))))];
 
         uint? IdAt(Layer layer, int cell) => layer.Gids[cell] is not 0 and var gid && source.TileOf(gid) is var (t, id) && t == same ? id : null;
     }
@@ -270,6 +345,7 @@ class TerrainTiles
             // The box can also have other terrain that this one touches, such as the floor below a hill.
             var kinds = edges[art].Kinds(cells);
             var own = e < boxes.Length ? kinds[0] : kinds.FirstOrDefault(k => k.Any(i => result.edgeTiles.Contains(art.Gids[i]))) ?? throw new CliError($"{more[e - boxes.Length].Box} has other terrain");
+            own.ExceptWith(ThingsOn(own));
             examples[e] = (art, own, around);
             if (e >= boxes.Length) continue;
             result.edgeTiles.UnionWith(edges[art].EdgeTiles(own));
@@ -331,11 +407,27 @@ class TerrainTiles
                         (art.Gids[next] == 0 ? result.seenOpen : result.seenAgainst).Add((role, side));
                         if (open.IsOpen(art.Gids, next)) result.inAir.Add((role, side));
                     }
-                    if (!otherKind.Contains(i) || !own.Contains(role)) Add(result.flat, role, new(gids[i], 1, [field.Around(i)]));
+                    if (otherKind.Contains(i) && own.Contains(role)) continue;
+                    Add(result.flat, role, new(gids[i], 1, [field.Around(i)]));
+                    result.mix.See(role, gids[i], Beside(field, gids, i));
                 }
         }
         result.AddMirroredAsIn(new MirroredEdges(source, [.. examples.Select(e => e.Layer).Distinct()], shapes), known.ToDictionary(g => g, g => map.Convert(source, g)));
+        result.MirrorMix();
+        result.Standing = new(() => [.. examples[..boxes.Length].GroupBy(e => e.Layer).SelectMany(e =>
+        {
+            var cells = e.SelectMany(x => x.Cells).ToHashSet();
+            return result.FindStanding(source, e.Key, [.. cells.Where(i => i >= source.Width && !cells.Contains(i - source.Width) && !shapes[i].Any(s => TileShape.Of(s.Points, map.TileWidth, map.TileHeight).IsSlope))], shapes);
+        }).DistinctBy(s => s.Layer)]);
         return result;
+
+        // What stands on the terrain without collision, such as a flower on some of its solid ground. Where most of the top is so, it is the terrain's own.
+        HashSet<int> ThingsOn(HashSet<int> cells)
+        {
+            var tops = cells.Where(i => !cells.Contains(i - source.Width)).ToArray();
+            var things = tops.Select(i => Enumerable.Range(0, source.Height).Select(n => i + n * source.Width).TakeWhile(c => cells.Contains(c) && shapes[c].Length == 0).ToArray()).Where(c => c.Length > 0 && cells.Contains(c[^1] + source.Width)).ToArray();
+            return tops.Count(i => shapes[i].Length > 0) * 2 > tops.Length ? [.. things.SelectMany(c => c)] : [];
+        }
 
         TerrainEdges Edges(Layer l, HashSet<uint> tiles) => new(source, l, tiles, [.. examples.Where(e => e.Layer == l).SelectMany(e => e.Around)], sloped);
     }

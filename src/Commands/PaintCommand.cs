@@ -3,7 +3,7 @@ namespace TmxCli.Commands;
 /// <summary>Paints and erases terrain of any shape.</summary>
 static class PaintCommand
 {
-    public static readonly EditCommand Command = new("paint", "terrain like from layer to-layer box erase draw at profile down-to open", "", Edit);
+    public static readonly EditCommand Command = new("paint", "terrain like from layer to-layer box erase draw at profile down-to open", "decorate", Edit);
 
     static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
@@ -25,10 +25,10 @@ static class PaintCommand
         var source = args.Get("from") is { } from ? CopyCommand.ReadSource(map, from) : map;
         var tiles = how == "terrain" ? TerrainTiles.Stored(map, args.Get("terrain")!, source, args.Get("to-layer"))
             : TerrainTiles.Learned(map, source, [.. args.GetAll("like")!.Select(b => CellBox.Parse(source, b, "like"))], [], args.Get("layer"), args.Get("to-layer"));
-        if (args.Get("profile") is not { } profile) return TerrainPainter.Paint(map, tiles, _ => drawing, editor);
+        if (args.Get("profile") is not { } profile) return TerrainPainter.Paint(map, tiles, _ => drawing, editor, args.Has("decorate"));
         var (left, top) = CellBox.ParsePair(args.Get("at")!);
         var last = args.Get("down-to") is not { } row ? map.Height - 1 : int.TryParse(row, out var n) && n >= 0 && n < map.Height ? n : throw new CliError($"--down-to takes a row from 0 to {map.Height - 1}: {row}");
-        return TerrainPainter.Paint(map, tiles, WithProfile, editor);
+        return TerrainPainter.Paint(map, tiles, WithProfile, editor, args.Has("decorate"));
 
         TerrainDrawing WithProfile(TerrainTiles terrain)
         {

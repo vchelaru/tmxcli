@@ -147,7 +147,7 @@ static class Help
             "tmxcli replace Level1.tmx Level1.tmx --tile Tile_Sheet:38=Tile_Sheet:102 --tile Tile_Sheet:39=Tile_Sheet:103 --layer Ground"),
         new("paint",
             "Paint or erase terrain of any shape, such as a pond, a path or a hill with slopes",
-            "tmxcli paint <in.tmx> <out.tmx> (--terrain <name> | --like x,y,w,h...) [--draw <rows> --at x,y | --profile <steps> --at x,y [--down-to <row>]] [--box x,y,w,h]... [--erase x,y,w,h]... [--open <sides>] [--to-layer <name>] [--from <map.tmx>] [--layer <name>]",
+            "tmxcli paint <in.tmx> <out.tmx> (--terrain <name> | --like x,y,w,h...) [--draw <rows> --at x,y | --profile <steps> --at x,y [--down-to <row>]] [--box x,y,w,h]... [--erase x,y,w,h]... [--open <sides>] [--decorate] [--to-layer <name>] [--from <map.tmx>] [--layer <name>]",
             $$"""
             Picks the edge, corner, inner corner, inside and slope tiles itself, repairs the same terrain beside the shape so that it joins, and
             sets the collision that goes with it on its own layer. A second run of the same command changes nothing.
@@ -175,6 +175,13 @@ static class Help
                               Roles that it lacks come from other places in that map with the same terrain, which the output names. Repeat
                               it to choose them yourself. Of several kinds of terrain in the box, such as a hill on a floor, the biggest is
                               used and the output names the rest. Slopes are the cells with sloped collision.
+            Where the example, or with --terrain the map, has several tiles for the same place, such as plain grass, a tuft and a stone along the
+            top, they are mixed as there: about as often, in runs about as long, and what is made of several tiles stays whole. The output
+            counts them. The same command always gives the same tiles, and ground that is there already keeps its own. With --terrain,
+            a role whose tiles have a probability in the tileset ("tmxcli tile --probability") is mixed by that instead.
+            --decorate        Also put things on the new ground that stand on the example's, or on this terrain in the map, about as often: tiles one
+                              cell high right above the ground, on any visible layer, without collision or a type. Look at the result, since a
+                              sign or a door counts too. The output of a paint without it names them.
             --to-layer <name> The layer to paint on. Without it, the one that has most of the terrain, the map's only one, or the example's.
             --from <map.tmx>  The map with the example, or with --terrain a map that shows its layer and collision when this one has none of it yet.
             --layer <name>    The layer the example's art is on, if the wrong one was found.
@@ -532,8 +539,8 @@ static class Help
             """,
             "tmxcli diff old.tmx Level1Map.tmx"),
         new("check",
-            "List the cells where terrain art and collision disagree, such as an invisible wall or ground you fall through",
-            "tmxcli check <map.tmx> [--against <old.tmx>] [--box x,y,w,h] [--engine frb1|frb2] [--type <type>]...",
+            "List the cells where terrain art and collision disagree, and the highest step and widest gap to jump",
+            "tmxcli check <map.tmx> [--against <old.tmx>] [--max-step <cells>] [--max-gap <cells>] [--as <type>=<kind>]... [--box x,y,w,h] [--engine frb1|frb2] [--type <type>]...",
             $$"""
             Learns from the map which tiles are terrain: those that have collision in at least 80% of the cells where they are seen. Tiles
             that have it in at most 20% are scenery, such as backgrounds and decoration. Lists three kinds of cells:
@@ -547,10 +554,24 @@ static class Help
                                  beside them are left out.
             Not every cell listed is a mistake: levels often have an invisible wall at the border. A tile that is wrong nearly everywhere can't be found this way, nor can one that the map mixes. Layers with parallax and
             hidden layers don't count as seen.
+            For a map seen from the side it also says what has to be jumped, from the collision alone. How high and far a player jumps differs per
+            game, so compare it with a level that is known to work. Places are the cells that one stands in before and after:
+              highest step up   From ground to the top of a wall beside it or across a gap. Slopes are walked up. If platforms, a ladder or a way
+                                around make it lower, the highest jump that is still needed counts. A platform helps if it is no farther to the
+                                side than that jump is high. A wall at the map's side that is higher than wide isn't counted.
+              widest gap        From one edge to the next ground, with nothing below to land on. A pit at the map's side is none. Platforms
+                                split a gap if getting on them takes no jump higher than the gaps or the highest step.
+            They count for the whole map or --box, also with --against. In a map seen from above they mean nothing.
+            --max-step, --max-gap <cells>
+                              Also list every step that is higher and every gap that is wider than this, such as 3 or 2.5.
+            --as <type>=<kind>
+                              What a tile type is: ground, one-way, ladder or none. Repeat for more. Without it that is read from words in the name,
+                              such as Solid, JumpThrough, OneWay, Platform and Ladder, and the most common collision is ground. Others, such as
+                              water and spikes, aren't counted. The output says how each was read.
             --engine, --type  How collision is made and which types to add, as in "tmxcli render".
             {{Coords}}
             """,
-            "tmxcli check Level1Map.tmx"),
+            "tmxcli check Level1Map.tmx --max-step 4 --max-gap 5"),
     ];
 
     public static CommandHelp? Find(string command) => Commands.FirstOrDefault(c => c.Name == command);

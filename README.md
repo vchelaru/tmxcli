@@ -6,13 +6,13 @@ Run `tmxcli --help` for the command list and `tmxcli <command> --help` for each 
 
 Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude: [`.claude/skills/tmxcli/SKILL.md`](.claude/skills/tmxcli/SKILL.md), which also ships in the release zip.
 
-`paint` draws or erases terrain of any shape, from a small text drawing or a surface in words: ponds, paths, and hills with slopes. It picks the edge, corner and slope tiles by the roles that `terrain` stored, or learns them from terrain in a map, and brings the collision along.
+`paint` draws or erases terrain of any shape, from a small text drawing or a surface in words: ponds, paths, and hills with slopes. It picks the edge, corner and slope tiles by the roles that `terrain` stored, or learns them from terrain in a map, and brings the collision along. Where the example mixes several tiles for the same place, so does `paint`.
 
 `block`, `cut` and `move` edit terrain as shapes: they take corners, edges and collision from a block that is already in a map, so no tile ids or Tiled terrain sets are needed.
 
 `new-tileset`, `tile`, `terrain` and `new-map` start from an image: they make a tileset, give its tiles types and collision shapes, and store which tiles are the edges, corners, inside and slopes of a terrain as Tiled terrain sets. A tile can have a role mirrored, stored as Tiled's allowed transformations. Shapes and roles, and the tiles that go below slopes, can be suggested from the art; `tileset --picture` shows them all for checking.
 
-`map-tileset` adds, removes or swaps a tileset of a map, `replace` changes single tiles for others, and `refresh-tileset` follows a PNG that changed size, in the tileset and in the maps you name. `check` lists cells where art and collision disagree, with `--against` only the new ones.
+`map-tileset` adds, removes or swaps a tileset of a map, `replace` changes single tiles for others, and `refresh-tileset` follows a PNG that changed size, in the tileset and in the maps you name. `check` lists cells where art and collision disagree, with `--against` only the new ones, and gives the highest step up and the widest gap of a map seen from the side.
 
 It is a general Tiled tool, with some support for FlatRedBall games: `render --glue` reads Glue screens, and `--collision` makes shapes from `*Collision` tile types the way FlatRedBall 1 or 2 does, whichever the map's project uses.
 

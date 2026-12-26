@@ -1,14 +1,13 @@
 namespace TmxCli;
 
 /// <summary>Finds places where hardly any of a terrain is seen, since its edge tiles are mostly the ground around it: a strip of them between two edges is a sliver.</summary>
-class ThinTerrain(TmxMap map, TerrainTiles tiles)
+class ThinTerrain(TmxMap map, TerrainTiles tiles, MapArt pixels)
 {
     /// <summary>How much of a tile's height or width a strip has to show.</summary>
     const double Least = 1 / 3.0;
     /// <summary>Colors this close are the same.</summary>
     const int SameColor = 12;
 
-    readonly Dictionary<Tileset, TilesetArt?> arts = [];
     readonly Dictionary<uint, HashSet<int>?> colors = [];
     readonly Dictionary<(uint Tile, uint Outside, int Side), double> parts = [];
     readonly Dictionary<(uint Tile, int Side), uint[]> beside = [];
@@ -61,10 +60,10 @@ class ThinTerrain(TmxMap map, TerrainTiles tiles)
 
         double Read()
         {
-            if (ArtOf(gid) is not { } art) return 1;
+            if (pixels.Of(gid) is not { } art) return 1;
             var (width, height) = (art.TileWidth, art.TileHeight);
-            var all = from y in Enumerable.Range(0, height) from x in Enumerable.Range(0, width) select Color(art, gid, x, y);
-            var edge = side is 0 or 4 ? Enumerable.Range(0, width).Select(x => Color(art, gid, x, side == 0 ? 0 : height - 1)) : Enumerable.Range(0, height).Select(y => Color(art, gid, side == 6 ? 0 : width - 1, y));
+            var all = from y in Enumerable.Range(0, height) from x in Enumerable.Range(0, width) select pixels.Color(art, gid, x, y);
+            var edge = pixels.Edge(art, gid, side);
             var hasGround = Beside(gid, side).Append(outside).Any(o => ColorsOf(o) is { } ground && edge.Count(c => c is { } color && IsIn(ground, color)) * 2 > edge.Count());
             if (!hasGround) return all.Count(c => c != null) / (double)(width * height);
             var inside = tiles.For(new(default, 0), out _, out _).Select(c => ColorsOf(c.Gid)).OfType<HashSet<int>>().ToArray();
@@ -87,25 +86,6 @@ class ThinTerrain(TmxMap map, TerrainTiles tiles)
     {
         if (gid == 0) return null;
         if (colors.TryGetValue(gid, out var known)) return known;
-        return colors[gid] = ArtOf(gid) is not { } art ? null : [.. (from y in Enumerable.Range(0, art.TileHeight) from x in Enumerable.Range(0, art.TileWidth) select Color(art, gid, x, y)).OfType<int>()];
-    }
-
-    int? Color(TilesetArt art, uint gid, int x, int y)
-    {
-        // Undone in the order opposite to the one in which a tile is flipped.
-        if ((gid & Gid.V) != 0) y = art.TileHeight - 1 - y;
-        if ((gid & Gid.H) != 0) x = art.TileWidth - 1 - x;
-        if ((gid & Gid.D) != 0) (x, y) = (y, x);
-        return art.Color(map.TileOf(gid).Id, x, y);
-    }
-
-    /// <summary>Null when there is no such picture, which painting can do without.</summary>
-    TilesetArt? ArtOf(uint gid)
-    {
-        if (gid == 0) return null;
-        var tileset = map.TileOf(gid).Tileset;
-        if (arts.TryGetValue(tileset, out var known)) return known;
-        try { return arts[tileset] = new(tileset.Details, map.TileWidth, map.TileHeight); }
-        catch (CliError) { return arts[tileset] = null; }
+        return colors[gid] = pixels.Of(gid) is not { } art ? null : [.. (from y in Enumerable.Range(0, art.TileHeight) from x in Enumerable.Range(0, art.TileWidth) select pixels.Color(art, gid, x, y)).OfType<int>()];
     }
 }

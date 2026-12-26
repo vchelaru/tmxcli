@@ -10,5 +10,7 @@ class OpenCells(IReadOnlyList<IReadOnlyList<CollisionShape>> shapes)
     public static CollisionShape[][] ShapesOf(TmxMap map) => new Collision(map, CollisionRule.For(map.File, null).Engine, [], fillsUnsupported: true).Of(map.Layers.Select(l => new CollisionLayer(l, false)));
 
     /// <summary>Whether a cell has no art on the terrain's layer and nothing solid on any layer.</summary>
-    public bool IsOpen(uint[] art, int cell) => art[cell] == 0 && shapes[cell].Count == 0;
+    public bool IsOpen(uint[] art, int cell) => art[cell] == 0 && IsClear(cell);
+
+    public bool IsClear(int cell) => shapes[cell].Count == 0;
 }
