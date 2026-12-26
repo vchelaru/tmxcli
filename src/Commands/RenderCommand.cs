@@ -76,7 +76,7 @@ static class RenderCommand
             const int gap = 24;
             var textScale = scale + 2;
             var titleHeight = (PixelFont.Height + 3) * textScale;
-            var parts = views.Select(v => v.Split('=', 2)).Select(v => (Title: v[0].Trim(), View: start.Change(map, v.ElementAtOrDefault(1) ?? ""))).ToArray();
+            var parts = views.Select(TitleAndChanges).Select(v => (Title: v.Title.Trim(), View: start.Change(map, v.Changes))).ToArray();
             if (parts.Any(p => p.Title == "")) throw new CliError("--view needs a title: --view \"<title>=<changes>\"");
             var (picture, width, height) = Framed(parts[0].View);
             var cellWidth = Math.Max(width, parts.Max(p => PixelFont.Width(p.Title)) * textScale);
@@ -91,6 +91,14 @@ static class RenderCommand
                     for (var x = 0; x < width; x++) sheet.Blend(left + x, top + titleHeight + y, picture.AsSpan((y * width + x) * 4, 4));
             }
             return $"{Save(sheet.Pixels, sheetWidth, sheetHeight)}, {columns} views per row:\n" + string.Join("\n", parts.Select(p => $"  {p.Title}"));
+        }
+
+        // A title can have "=" in it too, so it ends at the first one that only changes follow.
+        static (string Title, string Changes) TitleAndChanges(string view)
+        {
+            for (var i = view.IndexOf('='); i >= 0; i = view.IndexOf('=', i + 1))
+                if (Text.SplitWords(view[(i + 1)..]).All(w => w is ['+' or '-' or '=', ..])) return (view[..i], view[(i + 1)..]);
+            return !view.Contains('=') ? (view, "") : throw new CliError($"--view \"{view}\": what follows the title and its \"=\" are changes, expected +<layer>, -<layer> or =<layer> for each. A title that has \"=\" in it and no changes needs another \"=\" at its end");
         }
 
         byte[] Picture(LayerView view)

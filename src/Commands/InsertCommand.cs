@@ -71,6 +71,9 @@ static class InsertCommand
             var better = place.Best(Math.Max(1, at - 32), Math.Min(length - 1, at + 32), at);
             if (better.Open < Math.Min(open, Places.Cut)) output.Insert(1, $"--at {better.At} would {(better.Open == 0 ? "continue everything" : $"leave only {better.Open} {lineName} open")} and neither go through a thing or patch nor repeat one");
         }
+        // What only ends beside the place, or is missing in the new cells, is right as it is unless more of it is wanted.
+        if (Places.Unknown(fills) == 0 && seams.Length == 0 && crossing.Count == 0 && cut.Length == 0 && repeated.Length == 0 && output.Any(o => o.StartsWith("  ", StringComparison.Ordinal)))
+            output.Insert(1, "nothing needs to be fixed: nothing is cut or repeated and every pattern goes on. The lists below only name what stands beside the place, in case you want more of it");
         return string.Join("\n", output);
 
         int WholeNumber(string option, int least, int most) => int.TryParse(args.Require(option), out var n) && n >= least && n <= most ? n

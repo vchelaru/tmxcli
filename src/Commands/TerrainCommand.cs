@@ -18,33 +18,34 @@ static class TerrainCommand
         if (asked.Length + given.Length + removed.Length == 0 && !find) throw new CliError("give the terrain's tiles with --box or --id to get roles suggested, set them with --role, or find those below the slopes with --find-under");
         if (asked.Length == 0 && (args.Has("from") || (args.Has("fill") && !find))) throw new CliError("--from and --fill are for suggesting roles; name the tiles with --box or --id");
         if (args.Has("layer") && !args.Has("from")) throw new CliError("--layer needs --from <map.tmx>");
-        if (given.SelectMany(g => g.Ids).Concat(removed).GroupBy(i => i).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new CliError($"tile {twice.Key} is given two roles");
+        if (given.SelectMany(g => g.Tiles).Concat(removed).GroupBy(i => i).FirstOrDefault(g => g.Count() > 1) is { } twice) throw new CliError($"tile {Gid.TileText(twice.Key)} is given two roles");
 
+        var flips = editor.Flips;
         var output = new List<string>();
-        var byHand = given.SelectMany(g => g.Ids).Concat(removed).ToHashSet();
+        var byHand = given.SelectMany(g => g.Tiles).Concat(removed).Select(Gid.WithoutFlips).ToHashSet();
         Suggest([.. asked.Where(id => !byHand.Contains(id))]);
         foreach (var id in removed) output.Add(editor.Remove(id) ? $"{id} removed" : $"{id} wasn't in it");
         var before = editor.Under;
         // The slopes come first, so that a tile under one finds it whatever the order.
-        foreach (var (ids, role) in given.OrderBy(g => g.Role.StartsWith("under", StringComparison.Ordinal)))
-            foreach (var id in ids)
+        foreach (var (tiles, role) in given.OrderBy(g => g.Role.StartsWith("under", StringComparison.Ordinal)))
+            foreach (var id in tiles)
             {
                 if (role == "slope") editor.PutSlope(id);
                 else if (role.StartsWith("under:", StringComparison.Ordinal)) editor.PutUnder(id, [.. role[6..].Split(',').Select(file.ParseId)]);
                 else editor.Put(id, TerrainRole.Parse(role));
-                output.Add($"{id} {editor.RoleOf(id)}");
+                output.Add($"{Gid.TileText(id)} {editor.RoleOfTile(id)}{(Gid.FlipsOf(id) != 0 && !role.StartsWith("under:", StringComparison.Ordinal) ? $", since {Gid.WithoutFlips(id)} is {editor.RoleOf(Gid.WithoutFlips(id))}" : "")}");
             }
         // A tileset stores which slopes have the same tiles below them, so one tile can change where the others go.
-        var asUnder = given.Where(g => g.Role.StartsWith("under:", StringComparison.Ordinal)).SelectMany(g => g.Ids.Select(id => (Id: id, Slopes: g.Role[6..].Split(',').Select(file.ParseId).Distinct().Order().ToArray()))).ToArray();
+        var asUnder = given.Where(g => g.Role.StartsWith("under:", StringComparison.Ordinal)).SelectMany(g => g.Tiles.Select(id => (Id: id, Slopes: g.Role[6..].Split(',').Select(file.ParseId).Distinct().Order().ToArray()))).ToArray();
         foreach (var (id, slopes) in editor.Under.Select(u => (u.Key, u.Value)))
         {
             var wanted = asUnder.FirstOrDefault(u => u.Id == id).Slopes ?? before.GetValueOrDefault(id, []);
             if (slopes.Except(wanted).ToArray() is { Length: > 0 } more)
-                throw new CliError($"tile {id} would be under {string.Join(",", more)} too, since slopes that share a tile share all of them. Give each slope only tiles that are under the same slopes: --role {id}=under:{string.Join(",", slopes)} if it fits there, or give the other tile to fewer slopes");
+                throw new CliError($"tile {Gid.TileText(id)} would be under {string.Join(",", more)} too, since slopes that share a tile share all of them. Give each slope only tiles that are under the same slopes: --role {Gid.TileText(id)}=under:{string.Join(",", slopes)} if it fits there, or give the other tile to fewer slopes");
             if (wanted.Except(slopes).ToArray() is not { Length: > 0 } fewer) continue;
-            if (asUnder.Any(u => u.Id == id)) throw new CliError($"tile {id} can't be under {string.Join(",", wanted)}, since another --role gives {string.Join(",", fewer)} a tile that isn't under all of them, and slopes that share a tile share all of them");
+            if (asUnder.Any(u => u.Id == id)) throw new CliError($"tile {Gid.TileText(id)} can't be under {string.Join(",", wanted)}, since another --role gives {string.Join(",", fewer)} a tile that isn't under all of them, and slopes that share a tile share all of them");
             foreach (var group in fewer.GroupBy(editor.Slopes.Contains))
-                output.Add($"{id} is no longer under {string.Join(",", group)}, which {(group.Key ? $"{(group.Count() == 1 ? "has" : "have")} other tiles now" : $"{(group.Count() == 1 ? "isn't a slope" : "aren't slopes")} any more")}");
+                output.Add($"{Gid.TileText(id)} is no longer under {string.Join(",", group)}, which {(group.Key ? $"{(group.Count() == 1 ? "has" : "have")} other tiles now" : $"{(group.Count() == 1 ? "isn't a slope" : "aren't slopes")} any more")}");
         }
         if (find)
         {
@@ -55,10 +56,11 @@ static class TerrainCommand
             FindUnder(free, editor.Slopes is { Length: > 0 } slopes ? slopes : throw new CliError($"{Text.Quote(name)} has no slopes yet; add them with --role <ids>=slope, or name them with --box"), needsArt: true);
         }
         editor.Save(args.Positional[1]);
+        if (editor.Flips != flips) output.Add("mirrored tiles are allowed in this tileset now, for all of its terrains, as with Tiled's \"Allowed Transformations\". A role without a tile gets the mirrored tile of the opposite role");
 
         output.Insert(0, $"{Text.Quote(name)}: {editor.Set(false)?.Tiles.Count ?? 0} tiles, {editor.Set(true)?.Tiles.Count ?? 0} slope tiles{(editor.File.Source == file.Source ? ", nothing changed" : "")}");
         output.AddRange(Missing(editor.Set(false)));
-        output.AddRange(Problems(editor.File, editor.Set(false), editor.Set(true), find));
+        output.AddRange(Problems(editor.File, args.Positional[1], editor.Set(false), editor.Set(true), find));
         return string.Join("\n", output);
 
         // Gives slopes the tiles that fit below them, and returns those that are new there and how many of them aren't sure.
@@ -69,32 +71,33 @@ static class TerrainCommand
             var tileArt = new TilesetArt(file);
             var under = editor.Under;
             var has = slopes.ToDictionary(s => s, s => under.Where(u => u.Value.Contains(s)).Select(u => u.Key).ToArray());
-            foreach (var slope in has.Where(h => h.Value.Any(byHand.Contains)).Select(h => h.Key).ToArray()) has.Remove(slope);
+            foreach (var slope in has.Where(h => h.Value.Any(t => byHand.Contains(Gid.WithoutFlips(t)))).Select(h => h.Key).ToArray()) has.Remove(slope);
             candidates = [.. candidates.Where(c => c != plain && TileShape.Of(file.Tiles.GetValueOrDefault(c)) is not { IsSlope: true } && Enumerable.Range(0, file.TileWidth).All(x => tileArt.IsVisible(c, x, 0)))];
-            var old = has.Values.SelectMany(t => t).Distinct().ToDictionary(t => t, t => editor.RoleOf(t));
-            var found = seams.Find(has, [.. candidates.Union(old.Keys)]).ToArray();
-            var changed = found.Where(f => f.Tiles.Any(t => !under.GetValueOrDefault(t, []).Order().SequenceEqual(f.Slopes.Order())) || f.Slopes.Any(s => has[s].Except(f.Tiles).Any())).ToArray();
-            foreach (var slope in changed.SelectMany(f => f.Slopes).Concat(has.Keys.Except(found.SelectMany(f => f.Slopes)))) editor.Detach(slope);
-            foreach (var id in old.Keys.Except(found.Except(changed).SelectMany(f => f.Tiles))) editor.Remove(id);
-            foreach (var (over, tiles, isSure) in changed)
-                foreach (var id in tiles)
+            var old = has.Values.SelectMany(t => t).Distinct().ToDictionary(t => t, editor.RoleOfTile);
+            var found = seams.Find(has, [.. candidates.Union(old.Keys.Select(Gid.WithoutFlips))]).ToArray();
+            var changed = found.Where(f => f.Tiles.Any(s => !has[s.Key].Order().SequenceEqual(s.Value.Order())) || Over(f.Tiles).Any(o => !under[o.Key].Order().SequenceEqual(o.Value.Order()))).ToArray();
+            foreach (var slope in changed.SelectMany(f => f.Tiles.Keys).Concat(has.Keys.Except(found.SelectMany(f => f.Tiles.Keys)))) editor.Detach(slope);
+            foreach (var id in old.Keys.Select(Gid.WithoutFlips).Except(found.Except(changed).SelectMany(f => f.Tiles.Values).SelectMany(t => t).Select(Gid.WithoutFlips))) editor.Remove(id);
+            foreach (var (tiles, isSure) in changed)
+                foreach (var (tile, over) in Over(tiles))
                 {
-                    editor.PutUnder(id, over);
-                    placed.Add(id);
-                    if (!isSure) unsure++;
-                    output.Add($"{id} {editor.RoleOf(id)}{(isSure ? "" : " CHECK")} (their edges go on in it)");
+                    editor.PutUnder(tile, over);
+                    if (placed.Add(Gid.WithoutFlips(tile)) && !isSure) unsure++;
+                    output.Add($"{Gid.TileText(tile)} under {string.Join(",", over)}{(isSure ? "" : " CHECK")} (their edges go on in it)");
                 }
-            var used = found.SelectMany(f => f.Tiles).ToHashSet();
-            foreach (var (id, role) in old.Where(o => !used.Contains(o.Key))) output.Add($"{id} removed, was {role}{(under[id].Any(found.SelectMany(f => f.Slopes).Contains) ? "" : ", where the plain inside fits better")}");
-            foreach (var (over, tiles, _) in found.Except(changed)) output.Add($"{string.Join(",", tiles)} kept under {string.Join(",", over)}, since no other tile fits better");
+            var used = found.SelectMany(f => f.Tiles.Values).SelectMany(t => t).ToHashSet();
+            foreach (var (id, role) in old.Where(o => !used.Contains(o.Key))) output.Add($"{Gid.TileText(id)} removed, was {role}{(under[id].Any(found.SelectMany(f => f.Tiles.Keys).Contains) ? "" : ", where the plain inside fits better")}");
+            foreach (var (tiles, _) in found.Except(changed)) output.Add($"{string.Join("; ", Over(tiles).GroupBy(o => string.Join(",", o.Value)).Select(g => $"{Gid.TileText(g.Select(o => o.Key))} kept under {g.Key}"))}, since no other tile fits better");
             return (placed, unsure);
+
+            static (uint Key, uint[] Value)[] Over(Dictionary<uint, uint[]> tiles) => [.. tiles.SelectMany(s => s.Value.Select(t => (Tile: t, Slope: s.Key))).GroupBy(p => p.Tile).Select(g => (g.Key, (uint[])[.. g.Select(p => p.Slope)]))];
         }
 
         void Suggest(uint[] ids)
         {
             if (ids.Length == 0) return;
             var had = ids.Where(id => editor.RoleOf(id) != null).ToArray();
-            var members = asked.Concat(given.SelectMany(g => g.Ids)).Concat(editor.Set(false)?.Tiles.Keys ?? Enumerable.Empty<uint>()).Concat(editor.Set(true)?.Tiles.Keys ?? Enumerable.Empty<uint>()).Except(removed).ToHashSet();
+            var members = asked.Concat(given.SelectMany(g => g.Tiles)).Concat(editor.Set(false)?.Tiles.Keys ?? Enumerable.Empty<uint>()).Concat(editor.Set(true)?.Tiles.Keys ?? Enumerable.Empty<uint>()).Except(removed).ToHashSet();
             var map = args.Get("from") is { } from ? new MapGuess(new TmxMap(from), args.Positional[0], args.GetAll("layer") ?? [], members) : null;
             var tileArt = new TilesetArt(file);
             var flat = ids.Except(had).Where(id => TileShape.Of(file.Tiles.GetValueOrDefault(id)) is not { IsSlope: true }).ToArray();
@@ -131,7 +134,7 @@ static class TerrainCommand
     }
 
     /// <summary>The slopes of a terrain that have one plain shape.</summary>
-    static Dictionary<uint, SlopeTile> Shapes(TsxFile file, WangSet? slopes) => (slopes?.Tiles.Where(t => t.Value[WangSet.Top] <= 1) ?? []).Select(t => (t.Key, Shape: TileShape.Of(file.Tiles.GetValueOrDefault(t.Key))))
+    static Dictionary<uint, SlopeTile> Shapes(TsxFile file, WangSet? slopes) => (slopes?.Tiles.Where(t => !WangSet.IsUnder(t.Value)) ?? []).Select(t => (t.Key, Shape: TileShape.Of(file.Tiles.GetValueOrDefault(t.Key))))
         .Where(t => t.Shape != null).ToDictionary(t => t.Key, t => new SlopeTile(t.Shape!, file.TileWidth, file.TileHeight));
 
     /// <summary>How the slopes' edges go on below them, and the plain inside they are compared with. Null when there are no slopes or, unless it is needed, no art to tell.</summary>
@@ -153,15 +156,15 @@ static class TerrainCommand
     }
 
     /// <summary>What is wrong with a terrain's slopes: shapes that don't meet, and what is below them.</summary>
-    static IEnumerable<string> Problems(TsxFile file, WangSet? flat, WangSet? slopes, bool isSearched = false)
+    static IEnumerable<string> Problems(TsxFile file, string path, WangSet? flat, WangSet? slopes, bool isSearched = false)
     {
         if (slopes is not { HasRoles: true }) yield break;
         var shapes = Shapes(file, slopes);
-        foreach (var gap in SlopeGaps.Find([.. shapes.Select(s => ($"slope {s.Key}", s.Value))], file.TileWidth, file.TileHeight)) yield return gap;
+        foreach (var gap in SlopeGaps.Find([.. shapes.Keys.Select(id => ($"slope {id}", (string?)SlopeGaps.PathFor(path), id, shapes[id]))], file.TileWidth, file.TileHeight)) yield return gap;
         if (Seams(file, flat, slopes, null, [], needsArt: false)?.Seams is not { } seams) yield break;
-        var under = shapes.Keys.ToDictionary(s => s, s => slopes.Tiles.Where(t => t.Value[WangSet.Top] > 1 && t.Value[WangSet.Top] == slopes.Tiles[s][WangSet.Bottom]).Select(t => t.Key).ToArray());
+        var under = shapes.Keys.ToDictionary(s => s, s => slopes.Under.Where(u => u.Value.Contains(s)).Select(u => u.Key).ToArray());
         var bad = under.SelectMany(u => u.Value.Where(t => seams.IsBad(u.Key, t)).Select(t => (Slope: u.Key, Tile: t))).ToArray();
-        if (bad.Length > 0) yield return $"these don't fit the art of the slope above them: {string.Join(", ", bad.GroupBy(b => b.Tile).Select(g => $"{g.Key} under {string.Join(",", g.Select(b => b.Slope))}"))}{(isSearched ? ", and no other tile fits better. --remove <id> leaves the plain inside there" : ". --find-under looks for others")}";
+        if (bad.Length > 0) yield return $"these don't fit the art of the slope above them: {string.Join(", ", bad.GroupBy(b => b.Tile).Select(g => $"{Gid.TileText(g.Key)} under {string.Join(",", g.Select(b => b.Slope))}"))}{(isSearched ? ", and no other tile fits better. --remove <id> leaves the plain inside there" : ". --find-under looks for others")}";
         uint[] without = [.. seams.Cut.Where(s => under[s].Length == 0)];
         if (without.Length > 0) yield return $"no tile yet for: under:{string.Join(",", without)}, whose art looks cut off above the plain inside{(isSearched ? "; no tile fits clearly better than that" : ". --find-under looks for one")}";
     }
@@ -177,7 +180,7 @@ static class TerrainCommand
         {
             var (flat, slopes) = (sets.FirstOrDefault(s => s.Terrain == n && !s.IsSlopes), sets.FirstOrDefault(s => s.Terrain == n && s.IsSlopes));
             if (flat is { HasRoles: false }) return [$"{Text.Quote(n)}: {flat.Tiles.Count} tiles, made in Tiled in other terms than the roles"];
-            return (IEnumerable<string>)[$"{Text.Quote(n)}: {flat?.Tiles.Count ?? 0} tiles, {slopes?.Tiles.Count ?? 0} slope tiles", .. Roles(flat), .. Roles(slopes), .. Missing(flat), .. Problems(file, flat, slopes)];
+            return (IEnumerable<string>)[$"{Text.Quote(n)}: {flat?.Tiles.Count ?? 0} tiles, {slopes?.Tiles.Count ?? 0} slope tiles", .. Roles(flat), .. Roles(slopes), .. Missing(flat), .. Problems(file, args.Positional[0], flat, slopes)];
         }));
 
         static IEnumerable<string> Roles(WangSet? set) => set?.Tiles.Keys.GroupBy(set.Describe).Select(g => $"  {g.Key}: {string.Join(",", g)}") ?? [];
@@ -185,17 +188,17 @@ static class TerrainCommand
 
     static string[] Missing(WangSet? flat)
     {
-        var roles = flat?.Tiles.Values.Select(w => TerrainRole.Of(w, 1)).ToHashSet() ?? [];
+        var roles = flat?.Tiles.Values.SelectMany(w => flat.Flips.Select(f => TerrainRole.Of(WangSet.Flip(w, f), 1))).ToHashSet() ?? [];
         var missing = TerrainRole.Usual.Where(r => !roles.Contains(r)).ToArray();
         return missing.Length == 0 ? [] : [$"no tile yet for: {string.Join(", ", missing)}"];
     }
 
-    static (uint[] Ids, string Role) ParseRole(TsxFile file, string option)
+    static (uint[] Tiles, string Role) ParseRole(TsxFile file, string option)
     {
         var equals = option.IndexOf('=');
         if (equals < 1) throw new CliError($"expected --role <id>[,<id>...]=<role>: {option}");
         var role = option[(equals + 1)..];
         if (role != "slope" && !role.StartsWith("under:", StringComparison.Ordinal)) TerrainRole.Parse(role);
-        return ([.. option[..equals].Split(',').Select(file.ParseId)], role);
+        return ([.. option[..equals].Split(',').Select(file.ParseTile)], role);
     }
 }

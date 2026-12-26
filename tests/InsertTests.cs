@@ -110,6 +110,10 @@ public class InsertTests : LetterMaps
     {
         Edit("insert", Map(("Ground", "kkkkkkkkkkkk/kkbkkkkkkbkk/kkkkkkkkkkkk/kkbkkkkkkkkk")), "--columns 2 --at 6");
         Assert.Contains($"the new columns lack tiles that are on both sides of them in these rows; copy them in if they should go on:\n  Ground rows 1: ", output);
+        // That is right as it is, unless more of them are wanted.
+        Assert.StartsWith("nothing needs to be fixed", output.Split('\n')[1]);
+        Edit("insert", Map(("Ground", "kkkkkkkkkkkk")), "--columns 2 --at 6");
+        Assert.DoesNotContain("nothing needs", output);
     }
 
     [Fact]
@@ -117,6 +121,7 @@ public class InsertTests : LetterMaps
     {
         Edit("insert", Map(("Ground", "kkkkkkkkkkabcdekkkkkkkkkkkkkkkkkkkkkkkkk/kkkkkkkkkkfghipkkkkkkkkkkkkkkkkkkkkkkkkk")), "--columns 2 --at 12");
         Assert.Contains("go through these, which are longer now; look at them, or insert somewhere else:\n  Ground 10,0,5,2", output);
+        Assert.DoesNotContain("nothing needs", output);
         Assert.Contains("--at 10 would continue everything and neither go through a thing or patch nor repeat one", output);
     }
 

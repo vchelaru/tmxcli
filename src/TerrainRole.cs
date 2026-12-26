@@ -61,6 +61,9 @@ record struct TerrainRole(Sides Open, int Inner)
         return [.. Enumerable.Range(0, 8).Select(i => role.Reaches(i) ? color : 0)];
     }
 
+    /// <summary>The role of the mirrored tile.</summary>
+    public readonly TerrainRole Flip(uint flips) => Of(WangSet.Flip(WangId(1), flips), 1)!.Value;
+
     /// <summary>Null when the wangid isn't one that <see cref="WangId"/> makes for the color.</summary>
     public static TerrainRole? Of(int[] wangId, int color)
     {

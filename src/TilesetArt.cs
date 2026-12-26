@@ -14,13 +14,16 @@ class TilesetArt
     public int TileWidth { get; }
     public int TileHeight { get; }
 
-    public TilesetArt(TsxFile file)
+    public TilesetArt(TsxFile file) : this(file.File, Path.GetFullPath(file.Element.First("image")!["source"]!, Path.GetDirectoryName(Path.GetFullPath(file.File))!), file.Count, file.TileWidth, file.TileHeight, file.Columns, file.Margin, file.Spacing) { }
+
+    public TilesetArt(TilesetDetails tileset, int tileWidth, int tileHeight) : this(tileset.File, tileset.Image, tileset.Count, tileWidth, tileHeight, (int)tileset.Columns, tileset.Margin, tileset.Spacing) { }
+
+    TilesetArt(string file, string path, uint count, int tileWidth, int tileHeight, int columns, int margin, int spacing)
     {
-        var path = Path.GetFullPath(file.Element.First("image")!["source"]!, Path.GetDirectoryName(Path.GetFullPath(file.File))!);
         image = Read(path);
-        (TileWidth, TileHeight, columns, margin, spacing) = (file.TileWidth, file.TileHeight, file.Columns, file.Margin, file.Spacing);
-        var (right, bottom) = Corner(file.Count - 1);
-        if (right + TileWidth > image.Width || bottom + TileHeight > image.Height) throw new CliError($"{file.File}: its {file.Count} tiles don't fit in {path}, which is {image.Width}x{image.Height}");
+        (TileWidth, TileHeight, this.columns, this.margin, this.spacing) = (tileWidth, tileHeight, columns, margin, spacing);
+        var (right, bottom) = Corner(count - 1);
+        if (right + TileWidth > image.Width || bottom + TileHeight > image.Height) throw new CliError($"{file}: its {count} tiles don't fit in {path}, which is {image.Width}x{image.Height}");
     }
 
     public static ImageResult Read(string path)

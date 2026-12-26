@@ -311,6 +311,25 @@ public class TerrainSetTests
     }
 
     [Fact]
+    public void FindsAMirroredTileUnderASlopeWhereNoPlainOneFits()
+    {
+        var file = Hills();
+        // Without 3, which is 1 mirrored.
+        var (text, found) = Run("terrain", file, "--name", "Moss", "--id", "0", "--id", "1", "--id", "2", "--id", "4", "--fill", "4");
+        Assert.Contains("\n1 under 0 (their edges go on in it)\n1/H under 2 (their edges go on in it)\n", found);
+        Assert.Contains(" <transformations hflip=\"1\" vflip=\"0\" rotate=\"0\" preferuntransformed=\"1\"/>\n <image ", text);
+        Assert.Contains("mirrored tiles are allowed in this tileset now", found);
+        Assert.DoesNotContain("don't fit", Cli.Run("terrain", file));
+        // It stays, although 3 fits as well.
+        found = Run("terrain", file, "--name", "Moss", "--find-under").Output;
+        Assert.Contains("\n1 kept under 0; 1/H kept under 2, since no other tile fits better", found);
+        Assert.Equal(text, Bytes(file));
+        // A plain tile goes first.
+        file = Hills();
+        Assert.DoesNotContain("<transformations", Run("terrain", file, "--name", "Moss", "--box", "0,0,7,1", "--fill", "4").Text);
+    }
+
+    [Fact]
     public void ACornerThatIsCutOffHasTheTerrainsSideBelowIt()
     {
         var file = NewSmallPath(".tsx");
@@ -373,12 +392,20 @@ public class TerrainSetTests
         Run("terrain", file, "--name", "Moss", "--box", "0,0,7,1", "--fill", "4");
         Assert.DoesNotContain("pixels off", Cli.Run("tileset", file));
         Run("tile", file, "--id", "0", "--polygon", "0,14 16,0 16,16 0,16");
-        const string off = "0 is 2 pixels off at its left side: its surface is at y 14, and what it could join is at 16. Correct its --polygon";
-        Assert.Contains($"\nslope {off}", Cli.Run("tileset", file));
+        const string off = "0 is 2 pixels off at its left side: its surface is at y 14, and what it could join is at 16\n  correct it with: tmxcli tile ";
+        var said = Cli.Run("tileset", file);
+        Assert.Contains($"\nslope {off}", said);
+        Assert.EndsWith($" --id 0 --polygon \"0,16 16,0 16,16\"", said);
         Assert.DoesNotContain("pixels off", Cli.Run("tileset", file, "--id", "2"));
         var map = NewSmallPath();
         Cli.Run("new-map", map, "--size", "6,4", "--tileset", file, "--layer", "A");
         Assert.Contains($":{off}", Assert.Throws<CliError>(() => Cli.Run("paint", map, NewSmallPath(), "--terrain", "Moss", "--at", "1,2", "--draw", "/##|###")).Message);
+        // What it says can be run, and corrects it. A slope that is off at both sides gets one command for both.
+        Run("tile", file, "--id", "0", "--polygon", "0,14 16,1 16,16 0,16");
+        said = Cli.Run("terrain", file);
+        Cli.Run([.. Text.SplitWords(Assert.Single(said.Split('\n'), l => l.Contains("correct it with")).Split(": tmxcli ")[1])]);
+        Assert.DoesNotContain("pixels off", Cli.Run("tileset", file));
+        Assert.Contains("shape=\"0,16 16,0 16,16\"", Cli.Run("tileset", file, "--id", "0"));
     }
 
     [Fact]
@@ -407,6 +434,33 @@ public class TerrainSetTests
         Assert.InRange(Count(255, 230, 0, 255), 96 * 5 - 50, 96 * 5);
         Assert.True(Count(255, 0, 0, 255) > 200);
         Assert.InRange(Count(0x80, 0x50, 0x20, 255), 96 * 32 * 6 / 10, 96 * 32);
+        // Only the outline of the shape, 2 pixels wide, and the key's square of 18x16 are red, and the art stays as it is inside. The id and the open side are beside the tile.
+        Cli.Run("tileset", file, "--picture", png, "--box", "1,1,1,1", "--outline");
+        picture = ReadPng(png);
+        Assert.InRange(Count(0x80, 0x50, 0x20, 255), 96 * 64 * 8 / 10, 96 * 64);
+        Assert.Equal(2 * 96 * 2 + 2 * 28 * 2 + 18 * 16, Count(255, 0, 0, 255));
+        Assert.Contains("--outline is for --picture", Assert.Throws<CliError>(() => Cli.Run("tileset", file, "--outline")).Message);
+        file = Ground();
+        Run("terrain", file, "--name", "Moss", "--role", "3=top-left");
+        Cli.Run("tileset", file, "--picture", png, "--box", "3,0,1,1");
+        picture = ReadPng(png);
+        Assert.Equal(96 * 64, Count(0x80, 0x50, 0x20, 255));
         Assert.Contains("show at most", Assert.Throws<CliError>(() => Cli.Run("tileset", SampleTilesets.Single(f => f.EndsWith("StandardTileset.tsx", StringComparison.Ordinal)), "--picture", png)).Message);
+    }
+
+    [Fact]
+    public void PictureShowsEachSlopeOnTheTileUnderIt()
+    {
+        // 1 is under 0, and mirrored under 2. Both are black at the top, so black is seen only there and in the tiles themselves.
+        var file = Hills(moss: 0x010203ff);
+        Run("terrain", file, "--name", "Moss", "--id", "0", "--id", "1", "--id", "2", "--id", "4", "--fill", "4");
+        var png = NewSmallPath(".png");
+        Cli.Run("tileset", file, "--picture", png, "--box", "0,0,3,1");
+        var picture = ReadPng(png);
+        bool IsMoss(int x, int y) => picture.Data.AsSpan((y * picture.Width + x) * 4, 4).SequenceEqual(new byte[] { 1, 2, 3, 255 });
+        // Along the side where a slope is low, its moss goes on 8 pixels into the tile below, which are 32 here.
+        var bottom = Enumerable.Range(0, picture.Height).Last(y => Enumerable.Range(0, picture.Width).Any(x => IsMoss(x, y)));
+        int[] at = [.. Enumerable.Range(0, picture.Width).Where(x => IsMoss(x, bottom))];
+        Assert.Equal([12, 13, 14, 15, 150, 151, 152, 153], at);
     }
 }
