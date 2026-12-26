@@ -22,7 +22,7 @@ static class ReplaceCommand
         foreach (var layer in layers)
         {
             var gids = layer.Gids.ToArray();
-            foreach (var (x, y) in BlockPainter.CellsOf(box))
+            foreach (var (x, y) in box.Cells)
             {
                 ref var gid = ref gids[y * map.Width + x];
                 var plain = Gid.WithoutFlips(gid);

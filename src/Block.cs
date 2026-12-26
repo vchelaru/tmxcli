@@ -1,8 +1,5 @@
 namespace TmxCli;
 
-[Flags]
-enum Sides { None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8 }
-
 /// <summary>
 /// The rows or the columns of an example block: its first line has one edge, its last the other, and those between have none.
 /// </summary>
@@ -175,15 +172,14 @@ class BlockPainter
     bool IsInMap(int x, int y) => x >= 0 && y >= 0 && x < map.Width && y < map.Height;
     static bool IsIn(CellBox box, int x, int y) => x >= box.Left && y >= box.Top && x < box.Right && y < box.Bottom;
     bool IsSameTerrain(uint gid) => examples.Any(e => e.HasTile(gid));
-    public static IEnumerable<(int X, int Y)> CellsOf(CellBox box) => from y in Enumerable.Range(box.Top, box.Height) from x in Enumerable.Range(box.Left, box.Width) select (x, y);
 
     /// <param name="open">Sides to paint without an edge.</param>
     /// <param name="join">Whether it grows together with terrain of the same kind on its layer.</param>
     public void Paint(CellBox box, Sides open, bool join)
     {
         var before = Art.ToArray();
-        var painted = CellsOf(box).Select(c => (c.X, c.Y, Found: Find(c.X, c.Y))).ToArray();
-        var covered = CellsOf(box).Count(c => before[Index(c)] is not 0 and var g && !IsSameTerrain(g));
+        var painted = box.Cells.Select(c => (c.X, c.Y, Found: Find(c.X, c.Y))).ToArray();
+        var covered = box.Cells.Count(c => before[Index(c)] is not 0 and var g && !IsSameTerrain(g));
         if (covered > 0) notes.Add($"replaced {covered} cells of other tiles on {Text.Quote(artLayer)}");
         var kept = new Dictionary<string, List<int>>();
         foreach (var (x, y, (example, column, row)) in painted)
@@ -199,7 +195,7 @@ class BlockPainter
         if (join) FixAround(box, before, isCut: false);
         foreach (var (side, dx, dy) in Around)
         {
-            var line = CellsOf(box).Where(c => !IsIn(box, c.X + dx, c.Y + dy)).ToArray();
+            var line = box.Cells.Where(c => !IsIn(box, c.X + dx, c.Y + dy)).ToArray();
             if (!open.HasFlag(side) && line.All(c => IsInMap(c.X + dx, c.Y + dy) && Art[Index((c.X + dx, c.Y + dy))] is not 0 and var g && !IsSameTerrain(g))
                 && line.Any(c => EdgeShows(c.X, c.Y, side)))
                 notes.Add($"its {side.ToString().ToLowerInvariant()} side has an edge against other tiles; --open {side.ToString().ToLowerInvariant()} leaves the edge out");
@@ -243,26 +239,26 @@ class BlockPainter
         var collision = new Collision(map, CollisionRule.For(map.File, null).Engine, []);
         var terrain = new Terrain(map, collision);
         var layers = map.Layers.Where(l => terrain.ArtLayers.Contains(l) || examples.Any(e => e.Layers[0].Layer == l.Name)).ToArray();
-        var cut = layers.Where(l => only != null ? l.Name == only : CellsOf(box).Any(c => HasTerrain(l, Index(c)))).ToArray();
+        var cut = layers.Where(l => only != null ? l.Name == only : box.Cells.Any(c => HasTerrain(l, Index(c)))).ToArray();
         if (only != null && cut.Length == 0) cut = [map.FindLayer(only)];
         // Terrain that ends at a box that is empty already gets its edges too.
         var beside = only != null ? cut : layers.Where(l => cut.Contains(l) || CellsBeside(map, box).Any(c => HasTerrain(l, Index(c)))).ToArray();
         if (beside.Length == 0)
             throw new CliError($"no layer has terrain in or beside {box}. Pass --to-layer <name>, the layer to cut. Layers with tiles in the box: " +
-                string.Join(", ", layers.Where(l => CellsOf(box).Any(c => l.Gids[Index(c)] != 0)).Select(l => Text.Quote(l.Name)).DefaultIfEmpty("none")));
+                string.Join(", ", layers.Where(l => box.Cells.Any(c => l.Gids[Index(c)] != 0)).Select(l => Text.Quote(l.Name)).DefaultIfEmpty("none")));
 
-        var kept = CellsOf(box).Select(Index).Where(i => layers.Any(l => !cut.Contains(l) && HasTerrain(l, i))).ToList();
-        var solid = map.Layers.Except(layers).Where(l => examples.Any(e => e.Layers.Skip(1).Any(o => o.Layer == l.Name)) || CellsOf(box).Any(c => l.Gids[Index(c)] is not 0 and var g && collision.Of(g).Length > 0));
+        var kept = box.Cells.Select(Index).Where(i => layers.Any(l => !cut.Contains(l) && HasTerrain(l, i))).ToList();
+        var solid = map.Layers.Except(layers).Where(l => examples.Any(e => e.Layers.Skip(1).Any(o => o.Layer == l.Name)) || box.Cells.Any(c => l.Gids[Index(c)] is not 0 and var g && collision.Of(g).Length > 0));
         foreach (var layer in beside.Concat(solid)) cells.TryAdd(layer.Name, [.. layer.Gids]);
-        foreach (var layer in cut) foreach (var c in CellsOf(box)) cells[layer.Name][Index(c)] = 0;
-        foreach (var layer in solid) foreach (var i in CellsOf(box).Select(Index).Except(kept)) cells[layer.Name][i] = 0;
+        foreach (var layer in cut) foreach (var c in box.Cells) cells[layer.Name][Index(c)] = 0;
+        foreach (var layer in solid) foreach (var i in box.Cells.Select(Index).Except(kept)) cells[layer.Name][i] = 0;
         foreach (var layer in beside) FixAround(box, layer.Gids, isCut: true, layer.Name);
         if (kept.Count > 0) notes.Add($"collision stays where other layers still have terrain; without --to-layer it is cut too:\n{Rows(kept)}");
 
         bool HasTerrain(Layer layer, int i) => layer.Gids[i] is not 0 and var g && (terrain.IsTerrain(layer, g) || (IsSameTerrain(g) && !terrain.IsScenery(layer, g)));
     }
 
-    public static IEnumerable<(int X, int Y)> CellsBeside(TmxMap map, CellBox box) => Around.SelectMany(a => CellsOf(box).Select(c => (X: c.X + a.X, Y: c.Y + a.Y)))
+    public static IEnumerable<(int X, int Y)> CellsBeside(TmxMap map, CellBox box) => Around.SelectMany(a => box.Cells.Select(c => (X: c.X + a.X, Y: c.Y + a.Y)))
         .Where(c => !IsIn(box, c.X, c.Y) && c.X >= 0 && c.Y >= 0 && c.X < map.Width && c.Y < map.Height);
 
     /// <summary>Changes the tiles beside a box to those with one edge more or fewer, where terrain of the same kind has come or gone.</summary>
@@ -271,9 +267,9 @@ class BlockPainter
     {
         var art = cells[layer ?? artLayer];
         var unknown = new List<int>();
-        var wasEmpty = CellsOf(box).All(c => before[Index(c)] == 0);
+        var wasEmpty = box.Cells.All(c => before[Index(c)] == 0);
         foreach (var (side, dx, dy) in Around)
-            foreach (var (insideX, insideY) in CellsOf(box).Where(c => !IsIn(box, c.X + dx, c.Y + dy) && IsInMap(c.X + dx, c.Y + dy)))
+            foreach (var (insideX, insideY) in box.Cells.Where(c => !IsIn(box, c.X + dx, c.Y + dy) && IsInMap(c.X + dx, c.Y + dy)))
             {
                 var (inside, i) = (Index((insideX, insideY)), Index((insideX + dx, insideY + dy)));
                 // The side of the outer cell that faces the box.
@@ -325,7 +321,7 @@ class BlockPainter
         {
             var old = under?.FindLayer(layer).Gids;
             var at = 0;
-            foreach (var c in CellsOf(box))
+            foreach (var c in box.Cells)
                 if (tiles[at++] != 0) cells[layer][Index(c)] = old == null ? 0 : map.Convert(under!, old[Index(c)]);
         }
         FixAround(box, before, isCut: true);
@@ -339,7 +335,7 @@ class BlockPainter
         foreach (var (layer, tiles) in block.Skip(1))
         {
             var (restored, unknown, at) = (new List<int>(), new List<int>(), 0);
-            foreach (var c in CellsOf(box))
+            foreach (var c in box.Cells)
             {
                 if (tiles[at++] == 0) continue;
                 var i = Index(c);
@@ -370,9 +366,7 @@ class BlockPainter
     /// <summary>The working cells of a layer, for changes beside the blocks'.</summary>
     public uint[] CellsOfLayer(string layer) => cells.TryGetValue(layer, out var gids) ? gids : cells[layer] = [.. map.FindLayer(layer).Gids];
 
-    string Rows(List<int> list) => Rows(map, list);
-
-    public static string Rows(TmxMap map, List<int> list) => string.Join("\n", CellList.Lines(map.Width, [.. list.Distinct().Order()]).Select(l => "  " + l));
+    string Rows(List<int> list) => CellList.Rows(map, list);
 
     /// <summary>Puts the changes in the editor and returns what to print.</summary>
     public string Save(MapEditor editor)

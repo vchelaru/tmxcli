@@ -44,7 +44,7 @@ static class NewMapCommand
             if (args.Has("keep-border") && args.Has("keep-side")) throw new CliError("--keep-border keeps all sides; give --keep-side alone for some of them");
             if (args.Has("keep-layer") || args.Has("keep-border") || args.Has("keep-side"))
             {
-                var frame = new Frame(source, args.GetAll("keep-layer") ?? [], args.Has("keep-border") ? Sides.Left | Sides.Right | Sides.Top | Sides.Bottom : BlockCommands.SidesOf(args, "keep-side"));
+                var frame = new Frame(source, args.GetAll("keep-layer") ?? [], args.Has("keep-border") ? Sides.Left | Sides.Right | Sides.Top | Sides.Bottom : PaintCommand.SidesOf(args, "keep-side"));
                 var cleared = new MapEditor(source);
                 foreach (var layer in source.Layers) cleared.SetCells(layer, frame.Kept(layer));
                 foreach (var group in source.Groups) cleared.RemoveChildren(group, [.. group.All("object")]);

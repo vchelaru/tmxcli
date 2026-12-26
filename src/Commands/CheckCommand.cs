@@ -42,7 +42,7 @@ static class CheckCommand
             var collision = new Collision(at, rule.Engine, Collision.ParseTypes(args, map));
             var terrain = new Terrain(at, collision);
             var part = at == map ? box : at.Whole;
-            var cells = BlockPainter.CellsOf(part).Select(c => c.Y * at.Width + c.X).Order().ToArray();
+            var cells = part.Cells.Select(c => c.Y * at.Width + c.X).Order().ToArray();
             return (terrain, collision,
                 [.. cells.Where(i => terrain.Types[i] == "" && terrain.TopAt(i) is var (layer, tile) && terrain.IsTerrain(layer, tile) && !terrain.IsInsideOfPlatform(i))],
                 [.. cells.Where(i => terrain.Types[i] != "" && terrain.ArtLayers.All(l => l.Gids[i] is 0 || terrain.IsScenery(l, l.Gids[i])))],

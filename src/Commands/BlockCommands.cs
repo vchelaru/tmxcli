@@ -10,9 +10,9 @@ static class BlockCommands
     static string Paint(TmxMap map, Arguments args, MapEditor editor)
     {
         var box = CellBox.Parse(map, args.Require("box"));
-        if (Patches(map, args) is { } patches) return PatchPainter.Paint(map, Source(map, args), patches, box, OpenSides(args), !args.Has("no-join"), editor);
+        if (Patches(map, args) is { } patches) return PatchPainter.Paint(map, Source(map, args), patches, box, PaintCommand.SidesOf(args, "open"), !args.Has("no-join"), editor);
         var painter = new BlockPainter(map, Examples(map, args));
-        painter.Paint(box, OpenSides(args), !args.Has("no-join"));
+        painter.Paint(box, PaintCommand.SidesOf(args, "open"), !args.Has("no-join"));
         return painter.Save(editor);
     }
 
@@ -51,7 +51,7 @@ static class BlockCommands
         var goesAlong = !isResized && only == null && !rest.IsEmpty;
         if (goesAlong) rest.TakeAway(painter.CellsOfLayer, under).ToList().ForEach(painter.Note);
         painter.TakeAway(box, under, next);
-        painter.Paint(next, OpenSides(args), !args.Has("no-join"));
+        painter.Paint(next, PaintCommand.SidesOf(args, "open"), !args.Has("no-join"));
         if (rest.IsEmpty) return painter.Save(editor);
         if (!goesAlong)
             return painter.Save(editor) + $"\nalso in the box, but not moved{(isResized ? " because the size changes" : "")}: {rest.Contents}";
@@ -108,15 +108,4 @@ static class BlockCommands
         var source = Source(map, args);
         return [.. args.GetAll("like")!.Select(like => new BlockExample(source, CellBox.Parse(source, like, "like"), map, args.GetAll("layer")?.ToArray(), artLayer ?? args.Get("to-layer")))];
     }
-
-    public static Sides OpenSides(Arguments args) => SidesOf(args, "open");
-
-    public static Sides SidesOf(Arguments args, string option) => (args.Get(option)?.Split(',') ?? []).Aggregate(Sides.None, (all, side) => all | side switch
-    {
-        "left" => Sides.Left,
-        "right" => Sides.Right,
-        "top" => Sides.Top,
-        "bottom" => Sides.Bottom,
-        _ => throw new CliError($"--{option} takes left, right, top and bottom, separated by commas: {Text.Quote(side)}"),
-    });
 }

@@ -9,7 +9,7 @@ static class PaintCommand
     {
         var how = args.OneOf("terrain", "like");
         if (how == "terrain" && args.Has("layer")) throw new CliError("--layer names the layer of a --like example; the layer to paint on is --to-layer");
-        var drawing = new TerrainDrawing(map) { Open = BlockCommands.OpenSides(args) };
+        var drawing = new TerrainDrawing(map) { Open = SidesOf(args, "open") };
         foreach (var box in args.GetAll("box") ?? []) drawing.Fill(CellBox.Parse(map, box), '#');
         foreach (var box in args.GetAll("erase") ?? []) drawing.Fill(CellBox.Parse(map, box, "erase"), '-');
         if (args.Has("draw") && args.Has("profile")) throw new CliError("give either --draw or --profile");
@@ -35,9 +35,18 @@ static class PaintCommand
             var whole = new TerrainDrawing(map, new(drawing.Cells)) { Open = drawing.Open };
             var art = map.FindLayer(terrain.Layer).Gids;
             var (cleared, hanging) = Profile.Draw(whole, map, profile, left, top, last, i => terrain.Has(art[i]));
-            if (cleared.Length > 0) whole.Notes.Add($"cleared {cleared.Length} cells of the ground that was here above the surface or in a gap:\n{BlockPainter.Rows(map, [.. cleared])}");
-            if (hanging.Length > 0) whole.Notes.Add($"left {hanging.Length} cells of it that hang above the surface; --erase takes them away:\n{BlockPainter.Rows(map, [.. hanging])}");
+            if (cleared.Length > 0) whole.Notes.Add($"cleared {cleared.Length} cells of the ground that was here above the surface or in a gap:\n{CellList.Rows(map, [.. cleared])}");
+            if (hanging.Length > 0) whole.Notes.Add($"left {hanging.Length} cells of it that hang above the surface; --erase takes them away:\n{CellList.Rows(map, [.. hanging])}");
             return whole;
         }
     }
+
+    public static Sides SidesOf(Arguments args, string option) => (args.Get(option)?.Split(',') ?? []).Aggregate(Sides.None, (all, side) => all | side switch
+    {
+        "left" => Sides.Left,
+        "right" => Sides.Right,
+        "top" => Sides.Top,
+        "bottom" => Sides.Bottom,
+        _ => throw new CliError($"--{option} takes left, right, top and bottom, separated by commas: {Text.Quote(side)}"),
+    });
 }

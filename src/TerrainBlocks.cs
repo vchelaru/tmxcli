@@ -20,7 +20,7 @@ static class TerrainBlocks
             for (var size = 5; size <= 12; size++)
                 for (var width = 3; width <= Math.Min(size - 2, place.Width); width++)
                     if (size - width is var height && height <= place.Height)
-                        foreach (var (x, y) in BlockPainter.CellsOf(new(place.Left, place.Top, place.Right - width + 1, place.Bottom - height + 1)))
+                        foreach (var (x, y) in new CellBox(place.Left, place.Top, place.Right - width + 1, place.Bottom - height + 1).Cells)
                             if (new CellBox(x, y, x + width, y + height) is var box && tried.Add(box) && Try(box) is { } found) return found;
         return null;
 

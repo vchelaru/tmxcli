@@ -310,5 +310,5 @@ class TerrainPainter
 
     int Index((int X, int Y) c) => c.Y * map.Width + c.X;
 
-    string Rows(IEnumerable<int> list) => BlockPainter.Rows(map, [.. list]);
+    string Rows(IEnumerable<int> list) => CellList.Rows(map, [.. list]);
 }

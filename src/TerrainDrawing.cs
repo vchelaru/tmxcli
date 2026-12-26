@@ -13,7 +13,7 @@ class TerrainDrawing(TmxMap map, Dictionary<int, char>? cells = null)
 
     public void Fill(CellBox box, char what)
     {
-        foreach (var (x, y) in BlockPainter.CellsOf(box)) Cells[y * map.Width + x] = what;
+        foreach (var (x, y) in box.Cells) Cells[y * map.Width + x] = what;
     }
 
     /// <summary>The shape as --at and --draw take it.</summary>

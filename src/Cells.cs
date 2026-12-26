@@ -6,6 +6,16 @@ record struct CellBox(int Left, int Top, int Right, int Bottom)
     public readonly int Width => Right - Left;
     public readonly int Height => Bottom - Top;
 
+    /// <summary>The cells in it, row by row.</summary>
+    public readonly IEnumerable<(int X, int Y)> Cells
+    {
+        get
+        {
+            var (left, top, width, height) = (Left, Top, Width, Height);
+            return from y in Enumerable.Range(top, height) from x in Enumerable.Range(left, width) select (x, y);
+        }
+    }
+
     /// <summary>"x,y,w,h", as the --box option takes it.</summary>
     public override readonly string ToString() => $"{Left},{Top},{Width},{Height}";
 
@@ -37,6 +47,10 @@ record struct CellBox(int Left, int Top, int Right, int Bottom)
     }
 }
 
+/// <summary>The sides of a cell or a shape.</summary>
+[Flags]
+enum Sides { None = 0, Left = 1, Right = 2, Top = 4, Bottom = 8 }
+
 /// <summary>Prints lists of cell indexes.</summary>
 static class CellList
 {
@@ -45,6 +59,9 @@ static class CellList
 
     /// <summary>One line per row: "  12: 3-9,14".</summary>
     public static IEnumerable<string> Lines(int mapWidth, List<int> cells) => cells.GroupBy(i => i / mapWidth).Select(row => $"  {row.Key}: {Runs(row.Select(i => i % mapWidth))}");
+
+    /// <summary>Those lines for cells in any order, indented for the output of an edit.</summary>
+    public static string Rows(TmxMap map, IEnumerable<int> cells) => string.Join("\n", Lines(map.Width, [.. cells.Distinct().Order()]).Select(l => "  " + l));
 
     /// <summary>"3-9,14".</summary>
     public static string Runs(IEnumerable<int> numbers)

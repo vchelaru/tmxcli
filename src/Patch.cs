@@ -46,14 +46,14 @@ class PatchExample
         HashSet<(int X, int Y)> PatchIn(Layer l)
         {
             // What is beyond the box on most sides is outside the patch. A side can have something else, such as a road.
-            var sides = BlockPainter.Around.Select(a => BlockPainter.CellsOf(box).Select(c => (X: c.X + a.X, Y: c.Y + a.Y))
+            var sides = BlockPainter.Around.Select(a => box.Cells.Select(c => (X: c.X + a.X, Y: c.Y + a.Y))
                 .Where(c => (c.X < box.Left || c.Y < box.Top || c.X >= box.Right || c.Y >= box.Bottom) && c.X >= 0 && c.Y >= 0 && c.X < source.Width && c.Y < source.Height).Select(At).ToHashSet()).Where(s => s.Count > 0).ToArray();
             var outside = sides.SelectMany(s => s).Distinct().Where(g => sides.Count(s => s.Contains(g)) >= Math.Min(3, sides.Length)).ToHashSet();
             if (outside.Count == 0) return [];
-            var beyond = Grow(BlockPainter.CellsOf(box).Where(c => (c.X == box.Left || c.Y == box.Top || c.X == box.Right - 1 || c.Y == box.Bottom - 1) && outside.Contains(At(c))), c => outside.Contains(At(c)));
+            var beyond = Grow(box.Cells.Where(c => (c.X == box.Left || c.Y == box.Top || c.X == box.Right - 1 || c.Y == box.Bottom - 1) && outside.Contains(At(c))), c => outside.Contains(At(c)));
             // Something small beside the patch, such as a tuft of grass, isn't part of it.
             var patch = new HashSet<(int X, int Y)>();
-            var rest = BlockPainter.CellsOf(box).Where(c => !beyond.Contains(c) && At(c) != 0).ToHashSet();
+            var rest = box.Cells.Where(c => !beyond.Contains(c) && At(c) != 0).ToHashSet();
             while (rest.Count > 0)
             {
                 var piece = Grow([rest.First()], rest.Contains);
@@ -124,18 +124,18 @@ static class PatchPainter
 
         var missing = new Dictionary<PatchRole, List<int>>();
         var (plain, unknown) = (new List<int>(), new List<int>());
-        foreach (var c in BlockPainter.CellsOf(box)) Set(c, RoleAt(c, IsPatch), isNew: true);
+        foreach (var c in box.Cells) Set(c, RoleAt(c, IsPatch), isNew: true);
         foreach (var c in beside)
             if (RoleAt(c, IsPatch) is var role && role != RoleAt(c, WasPatch)) Set(c, role, isNew: false);
         if (missing.Count > 0)
-            throw new CliError($"the example has no tile for these cells:\n{string.Join("\n", missing.Select(m => $"  {m.Key}\n{BlockPainter.Rows(map, m.Value)}"))}\n{Suggest([.. missing.Keys])}");
+            throw new CliError($"the example has no tile for these cells:\n{string.Join("\n", missing.Select(m => $"  {m.Key}\n{CellList.Rows(map, m.Value)}"))}\n{Suggest([.. missing.Keys])}");
 
         var output = new List<string> { editor.SetCells(cells) };
         output.AddRange(examples.Select(e => $"{e}"));
-        var covered = BlockPainter.CellsOf(box).GroupBy(c => before[c.Y * map.Width + c.X]).Count(g => g.Key != 0 && !tiles.Contains(g.Key));
+        var covered = box.Cells.GroupBy(c => before[c.Y * map.Width + c.X]).Count(g => g.Key != 0 && !tiles.Contains(g.Key));
         if (covered > 1) output.Add($"replaced {covered} kinds of other tiles on {Text.Quote(layer)}");
-        if (plain.Count > 0) output.Add($"no example has these inner corners, so they got the tile without; add a --like that has them:\n{BlockPainter.Rows(map, plain)}");
-        if (unknown.Count > 0) output.Add($"left as they are beside the box, since no example has their tile now that the terrain goes on; add a --like that has it, or use --no-join:\n{BlockPainter.Rows(map, unknown)}");
+        if (plain.Count > 0) output.Add($"no example has these inner corners, so they got the tile without; add a --like that has them:\n{CellList.Rows(map, plain)}");
+        if (unknown.Count > 0) output.Add($"left as they are beside the box, since no example has their tile now that the terrain goes on; add a --like that has it, or use --no-join:\n{CellList.Rows(map, unknown)}");
         return string.Join("\n", output);
 
         bool IsInMap(int x, int y) => x >= 0 && y >= 0 && x < map.Width && y < map.Height;

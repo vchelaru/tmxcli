@@ -76,7 +76,7 @@ class Thing
     static string Ids(IEnumerable<MapObject> objects) => string.Join(", ", objects.Select(o => o.Id));
 
     int Index((int X, int Y) c) => c.Y * map.Width + c.X;
-    IEnumerable<int> Cells => BlockPainter.CellsOf(box).Select(Index);
+    IEnumerable<int> Cells => box.Cells.Select(Index);
     IEnumerable<int> Filled(Layer layer) => Cells.Where(i => layer.Gids[i] != 0);
 
     bool IsCollision(Layer layer) => !layer.Visible || Filled(layer).All(i => map.TypeOf(layer.Gids[i]) != null);
@@ -141,7 +141,7 @@ class Thing
         // What the thing touches repeats its tiles. A tile beside it that doesn't is more of the thing.
         var beyond = part.SelectMany(i => BlockPainter.Around.Select(a => (X: i % map.Width + a.X, Y: i / map.Width + a.Y))).Where(c => c.X >= 0 && c.Y >= 0 && c.X < map.Width && c.Y < map.Height)
             .Select(Index).Where(i => !IsInBox(i) && rest.TryGetValue(layer.Gids[i], out var count) && count < 3).ToList();
-        if (beyond.Count > 0) throw new CliError($"the box {box} cuts through something on {Text.Quote(layer.Name)}, which goes on here:\n{BlockPainter.Rows(map, beyond)}\nPass a bigger --box, or name the layers to take with --layer");
+        if (beyond.Count > 0) throw new CliError($"the box {box} cuts through something on {Text.Quote(layer.Name)}, which goes on here:\n{CellList.Rows(map, beyond)}\nPass a bigger --box, or name the layers to take with --layer");
         return part;
 
         uint? TileAt(int cell, int dx, int dy) => (cell % map.Width + dx, cell / map.Width + dy) is var (x, y) && x >= 0 && y >= 0 && x < map.Width && y < map.Height ? layer.Gids[y * map.Width + x] : null;
@@ -238,7 +238,7 @@ class Thing
             var taken = cells.ToHashSet();
             var unsure = new List<int>();
             foreach (var i in cells) target[i] = old != null ? map.Convert(under!, old[i]) : grounds.Contains(layer) ? GroundAt(layer, i, taken, unsure) : 0;
-            if (unsure.Count > 0) guessed.Add($"{Text.Quote(layer.Name)}: the ground differs on the sides here, so what was put back is a guess; check it:\n{BlockPainter.Rows(map, unsure)}");
+            if (unsure.Count > 0) guessed.Add($"{Text.Quote(layer.Name)}: the ground differs on the sides here, so what was put back is a guess; check it:\n{CellList.Rows(map, unsure)}");
         }
         return guessed;
     }

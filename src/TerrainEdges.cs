@@ -151,9 +151,9 @@ static class TerrainExample
 
         (HashSet<int> Cells, HashSet<uint> Around) Piece(Layer l)
         {
-            var sides = BlockPainter.Around.Select(a => BlockPainter.CellsOf(box).Select(c => (X: c.X + a.X, Y: c.Y + a.Y))
+            var sides = BlockPainter.Around.Select(a => box.Cells.Select(c => (X: c.X + a.X, Y: c.Y + a.Y))
                 .Where(c => (c.X < box.Left || c.Y < box.Top || c.X >= box.Right || c.Y >= box.Bottom) && c.X >= 0 && c.Y >= 0 && c.X < source.Width && c.Y < source.Height).Select(c => l.Gids[c.Y * source.Width + c.X]).ToHashSet()).Where(s => s.Count > 0).ToArray();
-            var inside = BlockPainter.CellsOf(box).Select(c => c.Y * source.Width + c.X).ToHashSet();
+            var inside = box.Cells.Select(c => c.Y * source.Width + c.X).ToHashSet();
             // On a layer with gaps, terrain ends at the gaps. On one that is filled, it ends at the ground that is on most sides of the box.
             var outside = inside.Any(i => l.Gids[i] == 0) || sides.Any(s => s.Contains(0)) ? new HashSet<uint> { 0 }
                 : sides.SelectMany(s => s).Distinct().Where(g => sides.Count(s => s.Contains(g)) >= Math.Min(3, sides.Length)).ToHashSet();
