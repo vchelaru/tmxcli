@@ -19,21 +19,69 @@ class WangSet
     /// <summary>In id order, as Tiled writes them. Colors count from 1.</summary>
     public SortedDictionary<uint, int[]> Tiles { get; } = [];
     public string[] Colors { get; }
+    /// <summary>The probability of each color, by which Tiled's brush picks among tiles that fit equally well.</summary>
+    public double[] ColorWeights { get; }
     /// <summary>The ways in which the tileset allows its tiles to be mirrored, the plain one first.</summary>
     public uint[] Flips { get; }
+    /// <summary>The ways in which the tileset allows its tiles to be mirrored and turned, the plain one first.</summary>
+    public uint[] Transformations { get; }
+    /// <summary>Whether a mirrored or turned tile is only taken where no plain one has its colors.</summary>
+    public bool PrefersUntransformed { get; }
 
-    public bool IsSlopes => Name.EndsWith(Suffix, StringComparison.Ordinal);
+    public bool IsSlopes => Name.EndsWith(Suffix, StringComparison.Ordinal) && Element["type"] == "mixed";
     public string Terrain => IsSlopes ? Name[..^Suffix.Length] : Name;
 
     /// <summary>Whether its tiles can have roles.</summary>
     public bool HasRoles => Element["type"] == "mixed" && (IsSlopes || Colors.Length == 1);
 
-    WangSet(XmlElement element, string file, uint flips)
+    /// <summary>Whether its tiles are picked by their roles. A set without one tile that has a role follows Tiled's own rules, as those that can't have roles do.</summary>
+    public bool IsByRoles => HasRoles && (IsSlopes || Tiles.Count == 0 || Tiles.Values.Any(w => TerrainRole.Of(w, 1) != null));
+
+    /// <summary>Whether a set of its type has colors at a place of the wangid. Corners have odd numbers.</summary>
+    public bool Uses(int place) => Element["type"] switch { "corner" => place % 2 != 0, "edge" => place % 2 == 0, _ => true };
+
+    /// <summary>A wangid without the places that the set's type leaves out, as Tiled reads it.</summary>
+    public int[] Masked(int[] wangId) => [.. wangId.Select((color, place) => Uses(place) ? color : 0)];
+
+    /// <summary>Where a color is painted. In a mixed set it is where the tiles have it.</summary>
+    public TerrainPlaces PlacesOf(int color)
+    {
+        var places = Tiles.Values.SelectMany(w => Masked(w).Index()).Where(p => p.Item == color).Aggregate(TerrainPlaces.None, (all, p) => all | (p.Index % 2 != 0 ? TerrainPlaces.Corners : TerrainPlaces.Edges));
+        return places != TerrainPlaces.None ? places : (Uses(1) ? TerrainPlaces.Corners : 0) | (Uses(0) ? TerrainPlaces.Edges : 0);
+    }
+
+    /// <summary>What --color takes for a color: its name, or its number when it has none of its own.</summary>
+    public string ColorName(int color) => Colors[color - 1] is var name && name != "" && Colors.Count(c => c == name) == 1 ? Text.Quote(name) : $"{color}";
+
+    /// <summary>The number of the color to paint with.</summary>
+    /// <param name="given">Its name or number, which a set with one color doesn't need.</param>
+    public int ParseColor(string? given)
+    {
+        var numbers = Enumerable.Range(1, Colors.Length).ToArray();
+        if (given == null && numbers.Length == 1) return 1;
+        var all = $"Colors: {string.Join(", ", numbers.Select(ColorName).DefaultIfEmpty("none"))}";
+        if (given == null) throw new CliError($"terrain {Text.Quote(Name)} has {numbers.Length} colors; pass --color with the one to paint. {all}");
+        int[] hits = [.. numbers.Where(n => Colors[n - 1] == given || $"{n}" == given)];
+        return hits.Length switch
+        {
+            1 => hits[0],
+            0 => throw new CliError($"terrain {Text.Quote(Name)} has no color {Text.Quote(given)}. {all}"),
+            _ => throw new CliError($"--color {Text.Quote(given)} can be the colors {string.Join(" and ", hits)} of terrain {Text.Quote(Name)}; pass the number, or rename one in Tiled if that is a color's name too"),
+        };
+    }
+
+    WangSet(XmlElement element, string file, XmlElement? allowed, uint flips)
     {
         Element = element;
+        PrefersUntransformed = allowed?["preferuntransformed"] == "1";
+        uint[] turns = allowed?["rotate"] == "1" ? [0, Gid.D | Gid.H, Gid.H | Gid.V, Gid.D | Gid.V] : [0];
+        // All eight ways are there once turned tiles are mirrored one way.
+        foreach (var flip in new[] { Gid.H, Gid.V }) if ((flips & flip) != 0 && turns.Length <= 4) turns = [.. turns, .. turns.Select(t => t ^ flip)];
+        Transformations = turns;
         Flips = [.. Gid.Mirrored.Where(f => (f & ~flips) == 0)];
         Name = element["name"] ?? "";
         Colors = [.. element.All("wangcolor").Select(c => c["name"] ?? "")];
+        ColorWeights = [.. element.All("wangcolor").Select(c => c["probability"] is { } p ? Num.Parse(p) : 1)];
         foreach (var tile in element.All("wangtile"))
         {
             var id = (tile["wangid"] ?? "").Split(',').Select(n => int.TryParse(n, out var color) ? color : -1).ToArray();
@@ -44,16 +92,18 @@ class WangSet
 
     public static WangSet[] AllOf(TsxFile file) => AllOf(file.Element, file.File);
 
-    public static WangSet[] AllOf(XmlElement tileset, string file) => [.. (tileset.First("wangsets")?.All("wangset") ?? []).Select(s => new WangSet(s, file, FlipsOf(tileset)))];
+    public static WangSet[] AllOf(XmlElement tileset, string file) => [.. (tileset.First("wangsets")?.All("wangset") ?? []).Select(s => new WangSet(s, file, tileset.First("transformations"), FlipsOf(tileset)))];
 
     /// <summary>How a tileset allows its tiles to be mirrored.</summary>
     public static uint FlipsOf(XmlElement tileset) => tileset.First("transformations") is not { } allowed ? 0 : (allowed["hflip"] == "1" ? Gid.H : 0) | (allowed["vflip"] == "1" ? Gid.V : 0);
 
-    /// <summary>The wangid of the mirrored tile.</summary>
+    /// <summary>The wangid of the mirrored or turned tile.</summary>
     public static int[] Flip(int[] wangId, uint flips) => [.. Enumerable.Range(0, 8).Select(i =>
     {
         if ((flips & Gid.H) != 0) i = (8 - i) % 8;
         if ((flips & Gid.V) != 0) i = (12 - i) % 8;
+        // Applied before the others, so looked up after them.
+        if ((flips & Gid.D) != 0) i = (14 - i) % 8;
         return wangId[i];
     })];
 
@@ -63,7 +113,7 @@ class WangSet
     public IEnumerable<uint> Slopes => Tiles.Where(t => !IsUnder(t.Value)).Select(t => t.Key);
 
     /// <summary>The tiles that go below slopes, with those slopes. One that does so mirrored has the flips on its id.</summary>
-    public Dictionary<uint, uint[]> Under => Tiles.Where(t => IsUnder(t.Value)).SelectMany(t => Flips.Select(f => (Tile: t.Key | f, Slopes: Slopes.Where(s => Fits(Tiles[s], Flip(t.Value, f), f)).ToArray())))
+    public Dictionary<uint, uint[]> Under => Tiles.Where(t => IsSlopes && IsUnder(t.Value)).SelectMany(t => Flips.Select(f => (Tile: t.Key | f, Slopes: Slopes.Where(s => Fits(Tiles[s], Flip(t.Value, f), f)).ToArray())))
         .Where(u => u.Slopes.Length > 0 || Gid.FlipsOf(u.Tile) == 0).ToDictionary(u => u.Tile, u => u.Slopes);
 
     static bool Fits(int[] slope, int[] tile, uint flips)
@@ -90,6 +140,10 @@ class WangSet
     /// <summary>The slopes that a tile goes under, by how it is mirrored there.</summary>
     public (uint Flips, uint[] Slopes)[] UsesOf(uint id) => [.. Under.Where(u => Gid.WithoutFlips(u.Key) == id && u.Value.Length > 0).Select(u => (Gid.FlipsOf(u.Key), u.Value))];
 }
+
+/// <summary>Where the tiles of a terrain set have a color.</summary>
+[Flags]
+enum TerrainPlaces { None = 0, Corners = 1, Edges = 2 }
 
 /// <summary>Changes the roles of a terrain's tiles, one at a time, each on the text that the one before left.</summary>
 class TerrainEditor(TsxFile original, string terrain)

@@ -67,7 +67,7 @@ static class TerrainCommand
         return all.Length == 0 ? "no terrains" : string.Join("\n", all.Where(n => !args.Has("name") || n == args.Get("name")).SelectMany(n =>
         {
             var (flat, slopes) = (sets.FirstOrDefault(s => s.Terrain == n && !s.IsSlopes), sets.FirstOrDefault(s => s.Terrain == n && s.IsSlopes));
-            if (flat is { HasRoles: false }) return [$"{Text.Quote(n)}: {flat.Tiles.Count} tiles, made in Tiled in other terms than the roles"];
+            if (flat is { IsByRoles: false }) return [$"{Text.Quote(n)}: {flat.Tiles.Count} tiles, a set of the type {flat.Element["type"]} made in Tiled, without roles. Colors: {string.Join(", ", flat.Colors.Select((_, i) => flat.ColorName(i + 1)).DefaultIfEmpty("none"))}"];
             return (IEnumerable<string>)[$"{Text.Quote(n)}: {flat?.Tiles.Count ?? 0} tiles, {slopes?.Tiles.Count ?? 0} slope tiles", .. Roles(flat), .. Roles(slopes), .. Missing(flat)];
         }));
 

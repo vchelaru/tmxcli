@@ -3,11 +3,13 @@ namespace TmxCli.Commands;
 /// <summary>Paints and erases terrain of any shape.</summary>
 static class PaintCommand
 {
-    public static readonly EditCommand Command = new("paint", "terrain to-layer box erase draw at profile down-to open", "", Edit);
+    public static readonly EditCommand Command = new("paint", "terrain color to-layer box erase draw at profile down-to open", "", Edit);
 
     static string Edit(TmxMap map, Arguments args, MapEditor editor)
     {
-        var tiles = TerrainTiles.Stored(map, args.Require("terrain"), args.Get("to-layer"));
+        var (tileset, sets) = TerrainTiles.Find(map, args.Require("terrain"));
+        var layer = TerrainTiles.LayerOf(map, args.Get("to-layer"));
+        var color = args.Has("color") || !sets[0].IsByRoles ? (sets.FirstOrDefault(s => !s.IsSlopes) ?? sets[0]).ParseColor(args.Get("color")) : 1;
         var drawing = new TerrainDrawing(map) { Open = SidesOf(args) };
         foreach (var box in args.GetAll("box") ?? []) drawing.Fill(CellBox.Parse(map, box), '#');
         foreach (var box in args.GetAll("erase") ?? []) drawing.Fill(CellBox.Parse(map, box, "erase"), '-');
@@ -21,6 +23,13 @@ static class PaintCommand
         }
         if (drawing.Cells.Count == 0 && !args.Has("profile")) throw new CliError("give the shape: --draw <rows> --at x,y, --profile <steps> --at x,y, --box x,y,w,h or --erase x,y,w,h");
 
+        if (!sets[0].IsByRoles)
+        {
+            if (new[] { "profile", "open" }.FirstOrDefault(args.Has) is { } option) throw new CliError($"--{option} is for terrain whose tiles have roles, and those of {Text.Quote(sets[0].Name)} have none; give the shape with --draw, --box and --erase");
+            if (drawing.Cells.Values.FirstOrDefault(c => c is '/' or '\\') is not '\0' and var slope) throw new CliError($"terrain {Text.Quote(sets[0].Name)} has no slopes, so --draw takes no {slope} for it");
+            return TerrainBrush.Paint(map, tileset, sets[0], color, layer, drawing, editor);
+        }
+        var tiles = TerrainTiles.Stored(map, tileset, sets, layer);
         if (args.Get("profile") is { } profile)
         {
             var (left, top) = CellBox.ParsePair(args.Get("at")!);
