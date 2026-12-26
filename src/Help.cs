@@ -165,7 +165,8 @@ static class Help
               Mixed set   As one of those if its tiles have the color only at corners or only on sides, else on all of each #.
             - takes every color away. Where two colors have no tile in common, those between them are put in, so cells further out can change
             too: the output names the terrain that did outside the shape. A cell around it that no tile fits stays as it was and is named, and
-            a drawn one is refused. This is one stroke, as in Tiled; where a cell found no tile, the same command again can change more.
+            a drawn one is refused. This is one stroke, as in Tiled: the change ends a few cells from the shape, and cells there that don't match
+            it are named too. Where a cell found no tile, the same command again can change more.
             --profile, --open, / and \ are only for terrain with roles.
 
             Example: a hill with a slope on each side, on ground whose top row is 17:

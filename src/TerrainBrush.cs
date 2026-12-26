@@ -168,6 +168,9 @@ class TerrainBrush
         if (stuck.Keys.Where(i => !drawn.ContainsKey(i)).ToArray() is { Length: > 0 } beside) notes.Add($"no tile of the set fits these cells beside the shape, so they stay as they were, as with Tiled's brush:\n{Rows(beside)}");
         if (stuck.Keys.Where(drawn.ContainsKey).ToArray() is { Length: > 0 } inside) notes.Add($"these cells already had what was drawn and stay as they were, but no tile of the set fits what changed beside them:\n{Rows(inside)}");
         if (neverPicked != "") notes.Add(neverPicked);
+        // Beyond the reach, only the changed cells need anything.
+        var apart = Enumerable.Range(0, art.Length).Where(i => !IsInReach(i) && !tiles.Matches(tiles.MarksOf(old[i]), need[i])).ToArray();
+        if (apart.Length > 0) notes.Add($"these cells don't match what changed beside them, but are too far from the shape to change with it:\n{Rows(apart)}");
         return notes;
     }
 

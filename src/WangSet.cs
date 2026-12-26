@@ -50,9 +50,9 @@ class WangSet
             if (id.Length != 8 || id.Any(c => c < 0)) throw new CliError($"{file}: terrain set {Text.Quote(Name)} is in the format of Tiled 1.4 or older; save the tileset in a newer Tiled first");
             Tiles[uint.Parse(tile["tileid"]!)] = id;
         }
-        // A slope is solid along a side, and the colors after the first are those that "tmxcli terrain" adds.
+        // "tmxcli terrain" names the first color after the terrain and the others after slopes. If the first was renamed, a slope that is solid along a side tells.
         IsSlopes = Type == "mixed" && Name.EndsWith(Suffix, StringComparison.Ordinal) && Colors.Skip(1).All(c => c.StartsWith("under ", StringComparison.Ordinal))
-            && (Tiles.Count == 0 || Tiles.Values.Any(w => w[0] + w[2] + w[4] + w[6] > 0));
+            && (Colors.FirstOrDefault() == Name[..^Suffix.Length] || Tiles.Count == 0 || Tiles.Values.Any(w => w[0] + w[2] + w[4] + w[6] > 0));
         HasRoles = TakesRoles && (IsSlopes || Tiles.Count == 0 || Tiles.Values.Any(w => TerrainRole.Of(w, 1) != null));
     }
 

@@ -249,6 +249,36 @@ public class TerrainBrushTests : LetterMaps
     }
 
     [Theory]
+    [InlineData(0u, 1, 0)]
+    [InlineData(H, 1, 0)]
+    [InlineData(V, 1, 2)]
+    [InlineData(H | V, 1, 2)]
+    [InlineData(D, 0, 1)]
+    [InlineData(D | V, 0, 1)]
+    [InlineData(D | H, 2, 1)]
+    [InlineData(D | H | V, 2, 1)]
+    public void MirroringAndTurningTogetherMakeAllEightForms(uint flips, int x, int y)
+    {
+        // a has another color on each of three sides, so its eight forms all differ, and b is a without the color 1 on top. Erasing the cell there needs b in the form of a.
+        var set = Tileset(Wangset("edge", "Road Track Wall", new[] { "1230", "0230" }.Select(Sides)), "<transformations hflip=\"1\" vflip=\"0\" rotate=\"1\" preferuntransformed=\"0\"/>");
+        var map = MapWith(set, ("Art", ".../.a./..."));
+        File.WriteAllText(map, Bytes(map).Replace("\n0,1,0,", $"\n0,{1 | flips},0,"));
+        Edit("paint", map, $"--terrain Land --color Road --erase {x},{y},1,1");
+        var gids = Regex.Match(Bytes(edited), "csv\">\n([^<]*)\n<").Groups[1].Value.Replace("\n", "").Split(',').Select(uint.Parse).ToArray();
+        Assert.Equal(2 | flips, gids[4]);
+    }
+
+    [Fact]
+    public void CellsPastTheReachThatNoLongerMatchAreNamed()
+    {
+        // A road without ends. The cells beside the erased one and those next to them become empty, and it stops there.
+        var map = MapWith(Tileset(Wangset("edge", "Road", [Sides("0101")])), ("Art", "aaaaaaaaa"));
+        Assert.Equal("aa.....aa", Paint(map, "--terrain Land --erase 4,0,1,1"));
+        Assert.Contains("these cells don't match what changed beside them, but are too far from the shape to change with it:\n    0: 1,7", output);
+        Assert.DoesNotContain("no tile of the set fits", output);
+    }
+
+    [Theory]
     [InlineData("1", 0, 0)]
     [InlineData("0", 700, 900)]
     public void AMirroredTileIsAsLikelyAsThePlainOneUnlessThatIsPreferred(string prefer, int least, int most)
