@@ -10,6 +10,11 @@ class TerrainPainter
     readonly Dictionary<int, char> drawn;
     readonly Dictionary<string, uint[]> cells;
     readonly uint[] old;
+    /// <summary>The cells that no tile fits, by what they need.</summary>
+    readonly Dictionary<string, List<int>> missing = [];
+    /// <summary>The cells that got a tile without the inner corner.</summary>
+    readonly List<int> plain = [];
+    readonly List<string> notes = [];
     readonly TerrainField before, after;
 
     uint[] Art => cells[tiles.Layer];
@@ -26,13 +31,52 @@ class TerrainPainter
     public static string Paint(TmxMap map, TerrainTiles tiles, TerrainDrawing drawing, MapEditor editor)
     {
         var painter = new TerrainPainter(map, tiles, drawing);
-        var notes = painter.Paint();
-        return string.Join("\n", [editor.SetCells(painter.cells), .. tiles.Describe(), .. notes]);
+        painter.Paint();
+        if (painter.Lacking > 0)
+        {
+            // Another place in the map can have what the example lacks. As few as have everything.
+            var used = new List<(CellBox Box, string Layer)>();
+            while (painter.Lacking > 0)
+            {
+                var best = tiles.Places.Value.Except(used).Select(p => (Place: p, Painter: TryWith([.. used, p]))).Where(p => p.Painter != null).OrderBy(p => p.Painter!.Lacking).FirstOrDefault();
+                if (best.Painter == null || best.Painter.Lacking >= painter.Lacking) break;
+                used.Add(best.Place);
+                painter = best.Painter;
+            }
+            if (painter.missing.Count > 0) throw painter.Missing(used, tiles);
+            if (used.Count > 0) painter.notes.Insert(0, $"the example lacks some of the tiles, which came from {string.Join(" and ", used.Select(Name))}");
+        }
+        return string.Join("\n", [editor.SetCells(painter.cells), .. painter.tiles.Describe(), .. painter.notes]);
+
+        // Null when the place turns out to have other terrain.
+        TerrainPainter? TryWith((CellBox Box, string Layer)[] places)
+        {
+            try
+            {
+                var more = new TerrainPainter(map, tiles.With!(places), drawing);
+                more.Paint();
+                return more;
+            }
+            catch (CliError) { return null; }
+        }
     }
 
-    List<string> Paint()
+    static string Name((CellBox Box, string Layer) place) => $"{place.Box} on {Text.Quote(place.Layer)}";
+
+    /// <summary>How much there is that another place in the map may have. A cell without a tile is worse than one whose tile lacks the inner corner.</summary>
+    int Lacking => missing.Values.Sum(m => m.Count) * map.Width * map.Height + plain.Count;
+
+    /// <param name="first">The terrain without the tiles from other places.</param>
+    CliError Missing(List<(CellBox Box, string Layer)> used, TerrainTiles first) => new($"{tiles.Name} has no tile for these cells:\n{string.Join("\n", missing.Select(m => $"  {m.Key}\n{Rows(m.Value)}"))}\n" +
+        (used.Count == 0 ? "" : $"That is with the tiles from {string.Join(" and ", used.Select(Name))}. ") +
+        $"{tiles.Remedy(missing.Keys.First())}, or draw the shape so that it isn't needed{Beside([.. missing.Values.SelectMany(m => m)])}. \"tmxcli terrain --help\" explains the roles{string.Concat(tiles.LeftOut.Select(l => $"\n{l}"))}" +
+        (missing.Keys.Any(k => k.Contains("inner-")) && AsBlocks(first, join: true) is { } blocks ? $"\nWithout those inner corners it can be made of blocks, which get the plain inside there. These lines for \"tmxcli batch\" do that:\n{blocks}" : ""));
+
+    /// <summary>Lines that paint the shape as blocks, or null when it has slopes, erases cells or can't be made of any.</summary>
+    string? AsBlocks(TerrainTiles terrain, bool join) => drawn.Values.All(d => d == '#') ? terrain.AsBlocks?.Invoke([.. drawn.Keys], tiles.InUse, join) : null;
+
+    void Paint()
     {
-        var notes = new List<string>();
         foreach (var (i, what) in drawn) (after.Ground[i], after.Slopes[i]) = (what != '-', 0);
         BuildSlopes('/');
         BuildSlopes('\\');
@@ -40,8 +84,7 @@ class TerrainPainter
             throw new CliError($"these slopes need terrain {SideNames[loose.Key]}, since they are solid there; draw # or another slope next to them:\n{Rows(loose.Select(l => l.Cell))}");
 
         var touched = drawn.Keys.Concat(drawn.Keys.SelectMany(i => Enumerable.Range(0, 8).Select(d => after.Next(i, d)).OfType<int>())).Distinct().Order().ToArray();
-        var missing = new Dictionary<string, List<int>>();
-        var (plain, unclear) = (new List<int>(), new List<int>());
+        var unclear = new List<int>();
         foreach (var i in touched.Where(i => after.Ground[i] && after.Slopes[i] == 0))
         {
             var need = after.NeedAt(i);
@@ -56,25 +99,31 @@ class TerrainPainter
             if (choices.Count == 0) (missing.TryGetValue($"{need}", out var list) ? list : missing[$"{need}"] = []).Add(i);
             else Art[i] = Pick(choices, i);
         }
-        if (missing.Count > 0)
-            throw new CliError($"{tiles.Name} has no tile for these cells:\n{string.Join("\n", missing.Select(m => $"  {m.Key}\n{Rows(m.Value)}"))}\n{tiles.Remedy(missing.Keys.First())}, or draw the shape so that it isn't needed{Beside([.. missing.Values.SelectMany(m => m)])}. \"tmxcli terrain --help\" explains the roles");
+        if (missing.Count > 0) return;
         foreach (var i in touched.Where(i => after.Slopes[i] != 0 && drawn.ContainsKey(i)))
         {
             SetCompanions(i, tiles.CompanionsOfSlope(after.Slopes[i]), null);
             Art[i] = after.Slopes[i];
         }
-        Erase(notes);
+        Erase();
 
         var covered = drawn.Keys.Where(i => after.Ground[i] && old[i] != 0 && !before.Ground[i]).ToArray();
         if (covered.Length > 0) notes.Add($"replaced {covered.Length} cells of other tiles: {string.Join(", ", covered.GroupBy(i => old[i]).OrderByDescending(g => g.Count()).Take(5).Select(g => $"{map.TileName(g.Key)} x{g.Count()}"))}");
-        if (plain.Count > 0) notes.Add($"it has no tiles for inner corners, so these got the tile without one:\n{Rows(plain)}");
+        // The ground is what there is much of here. The rest is part of something, which can be made of a tile that is ground elsewhere.
+        var around = touched.Where(i => !before.Ground[i]).ToArray();
+        var ground = around.GroupBy(i => old[i]).Where(g => g.Count() * 4 >= around.Length).Select(g => g.Key).ToHashSet();
+        if (covered.Where(i => !ground.Contains(old[i])).ToArray() is { Length: > 0 } holes) notes.Add($"these of them weren't the ground that is around here but may be part of something, such as a shadow, that has a hole now; look, and move the shape if so:\n{Rows(holes)}");
+        var behind = map.Layers.SkipWhile(l => l.Name != tiles.Layer).Skip(1).Where(l => l.Visible && l.MovesWithMap)
+            .Select(l => (l.Name, Cells: drawn.Keys.Where(i => after.Ground[i] && !before.Ground[i] && l.Gids[i] != 0).ToArray())).Where(l => l.Cells.Length > 0).ToArray();
+        if (behind.Length > 0) notes.Add($"what is on {string.Join(" and ", behind.Select(l => Text.Quote(l.Name)))} stays in front of it here:\n{Rows(behind.SelectMany(l => l.Cells))}");
+        if (plain.Count > 0) notes.Add($"it has no tiles for inner corners, so these got the tile without one:\n{Rows(plain)}" +
+            (tiles.Seams.Count > 0 && AsBlocks(tiles, join: false) is { } blocks ? $"\nthe example has separate blocks there instead, each with its own edges, as at {tiles.Seams[0] % map.Width},{tiles.Seams[0] / map.Width}. These lines for \"tmxcli batch\" paint the shape that way:\n{blocks}" : ""));
         if (unclear.Count > 0) notes.Add($"the example shows these edges only against other tiles, so they may not look like an edge here; check them, or add a --like that has them in the open:\n{Rows(unclear)}");
         if (WithOtherCollision() is { Length: > 0 } others) notes.Add($"the same terrain with other collision is beside it here. The art joins, so no edge is seen where the collision changes; to keep the two apart, paint on another layer with --to-layer:\n{Rows(others)}");
         var broken = touched.Where(i => !drawn.ContainsKey(i) && after.LooseSides(i).Except(before.LooseSides(i)).Any()).ToArray();
         if (broken.Length > 0) notes.Add($"these slopes were left as they are, but lost the terrain they lead to or stand on; draw them again or erase them:\n{Rows(broken)}");
         var buried = drawn.Keys.Where(i => after.Slopes[i] != 0 && after.Next(i, 0) is { } top && after.Ground[top] && after.Slopes[top] == 0).ToArray();
         if (buried.Length > 0) notes.Add($"there is terrain right above these slopes; draw - there to clear it:\n{Rows(buried)}");
-        return notes;
     }
 
     /// <summary>Whether a cell beside the drawing has a tile with an edge toward a drawn cell where the terrain goes on. It can have been wrong before, as grass that was left below a platform.</summary>
@@ -110,7 +159,7 @@ class TerrainPainter
     }
 
     /// <summary>Empties the cells, or gives them the ground around the terrain on a layer that is filled.</summary>
-    void Erase(List<string> notes)
+    void Erase()
     {
         int[] erased = [.. drawn.Where(d => d.Value == '-' && before.Ground[d.Key]).Select(d => d.Key)];
         if (erased.Length == 0) return;

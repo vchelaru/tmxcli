@@ -273,4 +273,108 @@ public class PaintTests : LetterMaps
         Assert.EndsWith("/..abbbbbbbbbbbbbbbbbbbbbc.../..ghhhhhhhhhhhhhhhhhhhhhi.../............................", Paint(map, "--like 0,0,10,5 --box 2,5,23,2"));
         Assert.DoesNotContain("L", Rows(edited, "Collision").Split('/')[5]);
     }
+
+    // A hill abc/def of stacked blocks, whose sides are only in front of it, with the water q and p in it, on the floor 7.
+    static string Stacked() => Map(
+        ("Art", "......................../......................../......................../......................../......................../.....abqqqqbc.........../.....abppppbbbbbbbbbbbbb/..abbeeppppeeeeeeeeeeeee/777777777777777777777777"),
+        ("Front", "......................../......................../......................../......................../......................../.....abc..abc.........../.....def..def.........../.....def..def.........../........................"),
+        ("Coll", "......................../......................../......................../......................../......................../.....XXXLLXXX.........../.....XXXLLXXXXXXXXXXXXXX/..XXXXXXLLXXXXXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXXXX"));
+
+    [Fact]
+    public void AnExampleWithTheFloorStackedBlocksAndHiddenTilesGivesNoWrongTile()
+    {
+        var map = Stacked();
+        // No edge, water or floor is inside the new hill. The top of the one below it goes away.
+        Assert.Equal("......................../......................../................ac....../...............aeec...../...............deeec..../.....abqqqqbc..deeef..../.....abppppbbbbeeeeebbbb/..abbeeppppeeeeeeeeeeeee/777777777777777777777777",
+            Paint(map, "--like 1,4,23,5 --at 15,2 --draw .##..|####.|#####|#####"));
+        Assert.Equal("......................../......................../................XX....../...............XXXX...../...............XXXXX..../.....XXXLLXXX..XXXXX..../.....XXXLLXXXXXXXXXXXXXX/..XXXXXXLLXXXXXXXXXXXXXX/XXXXXXXXXXXXXXXXXXXXXXXX", Rows(edited, "Coll"));
+        Assert.Contains($"left out of --like 1,4,23,5, since it is terrain of another kind: {Land}:{Id('7')} at 1,8,23,1. If you mean", output);
+        Assert.Contains(" on Front", output.Split('\n').Single(l => l.StartsWith("the example lacks some of the tiles, which came from ")));
+        Assert.Contains("these got the tile without one:\n    3: 16-17\n    4: 18\n", output);
+        // The way the map does it.
+        Assert.Contains("the example has separate blocks there instead, each with its own edges, as at 6,6. These lines", output);
+        Assert.Contains("\n  block --like 5,5,3,3 --box 15,4,5,2 --to-layer Art --no-join\n  block --like 5,5,3,3 --box 15,3,4,3 --to-layer Art --no-join\n  block --like 5,5,3,3 --box 16,2,2,4 --to-layer Art --no-join", output);
+    }
+
+    [Fact]
+    public void TheBlocksToUseHaveNoWaterInThem()
+    {
+        // The water between the first two has an edge on both sides, as a block does.
+        var map = Map(("Art", "................../.acqac.abbc......./.dfpdf.abbc......./.gipgi.deef......./.......ghhi......./.................."), ("Coll", "................../.XXLXX.XXXX......./.XXLXX.XXXX......./.XXLXX.XXXX......./.......XXXX......./.................."));
+        Paint(map, "--like 0,0,7,5 --like 6,0,6,6 --at 13,1 --draw ..##|####|####|####");
+        Assert.Contains("these got the tile without one", output);
+        Assert.Contains("  block --like 7,", output);
+        Assert.DoesNotContain("block --like 2,1,", output);
+    }
+
+    [Fact]
+    public void ACoveredTileGivesARoleWhenTheOneInSightIsAnotherBlock()
+    {
+        // Row 2 is the top of another block, so only the covered row 3 has the tiles for the inside.
+        var map = Map(("Art", "............../.abbc........./.abbc........./.deef........./.ghhi........./............../.abbbbbc....../.deeeeef....../.ghhhhhi....../.............."), ("Front", "............../............../............../.abbc........./............../............../............../............../............../.............."));
+        Paint(map, "--like 0,0,6,6 --layer Art --box 8,1,5,4");
+        Assert.DoesNotContain("the example lacks", output);
+        // The same with the only plain inside behind a ladder.
+        map = Map(("Art", "............../.abbbc......../.dbebf......../.ghhhi......../............../.abbbbbc....../.deeeeef....../.ghhhhhi....../.............."), ("Coll", "............../.XXLXX......../.XXLXX......../.XXLXX......../............../.XXXXXXX....../.XXXXXXX....../.XXXXXXX....../.............."));
+        Paint(map, "--like 0,0,7,5 --box 8,1,5,3");
+        Assert.DoesNotContain("the example lacks", output);
+    }
+
+    [Fact]
+    public void PlainTilesInAnyOrderAreOneTerrain()
+    {
+        // The inside has 5 and e. 5 is also at the top once, since the map is untidy there, and that is no edge.
+        var map = Map(("Art", "............................/.abb5bbc..................../.d5ee5ef..................../.de55e5f..................../.d5ee5ef..................../.dee5eef..................../.ghhhhhi..................../............................"));
+        var rows = Paint(map, "--like 0,0,9,8 --box 10,1,16,6");
+        Assert.True(rows.Split('/').Skip(2).Sum(r => r[11..].Count(c => c == '5')) > 9, rows);
+    }
+
+    [Fact]
+    public void ABlockInFrontOfAnotherGivesNoTopToTheInside()
+    {
+        // The lower block has its own top edge below that of the other. The one at the bottom shows that it is an edge.
+        var map = Map(("Art", "................/.abbc.........../.abbc.........../.deef.........../.deef.........../.ghhi.........../................/.abbbbc........./.deeeef........./.ghhhhi........./................"));
+        Assert.Equal("................/.abbc..abbbbbbc./.abbc..deeeeeef./.deef..deeeeeef./.deef..deeeeeef./.ghhi..ghhhhhhi./................/.abbbbc........./.deeeef........./.ghhhhi........./................", Paint(map, "--like 0,0,6,7 --box 7,1,8,5"));
+    }
+
+    [Fact]
+    public void ATileThatIsBothAtTheTopAndInsideStaysInside()
+    {
+        // Plain brick, 5, with an e here and there.
+        var map = Map(("Art", "................/.55555........../.55e55........../.5e5e5........../.55555........../................"));
+        Assert.Contains('5', Paint(map, "--like 0,0,7,6 --box 8,1,7,4").Split('/')[3][9..14]);
+    }
+
+    [Fact]
+    public void TakesWhatTheExampleLacksFromOtherPlacesInTheMapAndNamesThem()
+    {
+        // The example is the plain pond. Another has the inner corner s, and nothing has t.
+        var map = Map(("Art", "kkkkkkkkkkkkkkkkk/kabckkkkkabckkkkk/kdefkkkkaseckkkkk/kghikkkkdeefkkkkk/kkkkkkkkghhikkkkk/kkkkkkkkkkkkkkkkk/kkkkkkkkkkkkkkkkk/kkkkkkkkkkkkkkkkk/kkkkkkkkkkkkkkkkk"));
+        Assert.EndsWith("/kkkkkkkkkkkkabbck/kkkkkkkkkkkaseefk/kkkkkkkkkkkghhhik/kkkkkkkkkkkkkkkkk", Paint(map, "--like 0,0,5,5 --at 11,5 --draw .####|#####|#####"));
+        Assert.Contains("the example lacks some of the tiles, which came from 7,0,6,6 on Art", output);
+        var error = Error("paint", map, "--like 0,0,5,5 --like 7,0,6,6 --at 3,5 --draw ####.|#####|#####");
+        Assert.Contains("has no tile for these cells:\n  inner-top-right\n    6: 6\nAdd a --like box around terrain that has inner-top-right", error);
+        // Blocks do without, and the lines work.
+        var at = error.IndexOf("Without those inner corners it can be made of blocks");
+        Assert.True(at > 0, error);
+        Cli.Run("batch", map, edited, "--file", Write(error[at..][(error[at..].IndexOf('\n') + 1)..], ".txt"));
+        Assert.EndsWith("/kkkabbckkkkkkkkkk/kkkdeeeckkkkkkkkk/kkkghhhikkkkkkkkk/kkkkkkkkkkkkkkkkk", Rows(edited, "Art"));
+    }
+
+    [Fact]
+    public void NamesTheCellsWhereSomethingElseGetsAHoleOrIsInFront()
+    {
+        // The ground 7 is also the shadow of the thing above it.
+        var map = Map(("Art", "kkkkkkkkkkkk/kabckkkkkkkk/kdefkkkkkkkk/kghikkkkkkkk/kkkkkkkk77kk/kkkkkkkkkkkk/kkkkkkkkkkkk/kkkkkkkkkkkk/777777777777/777777777777/777777777777"), ("Deco", "............/............/............/......~...../............/............/............/............/............/............/............"));
+        Paint(map, "--like 0,0,5,5 --box 6,3,3,3");
+        Assert.Contains("such as a shadow, that has a hole now; look, and move the shape if so:\n    4: 8\n", output);
+        Assert.Contains("what is on Deco stays in front of it here:\n    3: 6", output);
+        Paint(map, "--like 0,0,5,5 --box 5,5,3,3");
+        Assert.DoesNotContain("hole", output);
+        Assert.DoesNotContain("in front", output);
+    }
+
+    [Fact]
+    public void SaysWhatACellBelowASlopeNeeds() =>
+        Assert.Contains("  under a slope, left\n    4: 2\nThe cell below a slope with a tile of its own there needs terrain on all sides", Error("paint", MapWith(Set, ("Art", Empty(9, 6))), "--terrain Dirt --to-layer Art --at 2,3 --draw //##|####|####"));
 }

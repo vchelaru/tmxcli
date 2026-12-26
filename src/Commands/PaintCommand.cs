@@ -22,7 +22,7 @@ static class PaintCommand
 
         var source = args.Get("from") is { } from ? CopyCommand.ReadSource(map, from) : map;
         var tiles = how == "terrain" ? TerrainTiles.Stored(map, args.Get("terrain")!, source, args.Get("to-layer"))
-            : TerrainTiles.Learned(map, source, [.. args.GetAll("like")!.Select(b => CellBox.Parse(source, b, "like"))], args.Get("layer"), args.Get("to-layer"));
+            : TerrainTiles.Learned(map, source, [.. args.GetAll("like")!.Select(b => CellBox.Parse(source, b, "like"))], [], args.Get("layer"), args.Get("to-layer"));
         return TerrainPainter.Paint(map, tiles, drawing, editor);
     }
 }
