@@ -78,4 +78,35 @@ public class InsertTests : LetterMaps
         Assert.Contains("--columns takes a whole number from 1", Error("insert", edited, "--columns 0 --at 1"));
         Assert.Contains("--at takes a whole number from 0 to 11", Error("insert", edited, "--columns 1 --at 12"));
     }
+
+    [Fact]
+    public void MarksThatRepeatGoOnEvenWhenSomethingInterruptsThemFurtherOn()
+    {
+        Edit("insert", Map(("Ground", "baaabaaabaaaccccbaaabaaa")), "--columns 8 --at 10");
+        Assert.Equal("baaabaaabaaabaaabaaaccccbaaabaaa", Rows(edited, "Ground"));
+        Assert.DoesNotContain("lack", output);
+    }
+
+    [Fact]
+    public void ListsTheLinesWhoseNewCellsLackWhatIsOnBothSides()
+    {
+        Edit("insert", Map(("Ground", "kkkkkkkkkkkk/kkbkkkkkkbkk/kkkkkkkkkkkk/kkbkkkkkkkkk")), "--columns 2 --at 6");
+        Assert.Contains($"the new columns lack tiles that are on both sides of them in these rows; copy them in if they should go on:\n  Ground rows 1: ", output);
+    }
+
+    [Fact]
+    public void SaysWhichPatchItGoesThroughAndSuggestsAPlaceThatGoesThroughNone()
+    {
+        Edit("insert", Map(("Ground", "kkkkkkkkkkabcdekkkkkkkkkkkkkkkkkkkkkkkkk/kkkkkkkkkkfghipkkkkkkkkkkkkkkkkkkkkkkkkk")), "--columns 2 --at 12");
+        Assert.Contains("go through these, which are longer now; look at them, or insert somewhere else:\n  Ground 10,0,5,2", output);
+        Assert.Contains("--at 10 would continue everything and go through no thing or patch", output);
+    }
+
+    [Fact]
+    public void AFenceCanBeLongerWithoutBeingCut()
+    {
+        Edit("insert", Map(("Deco", "....................../....abababab........../......................")), "--columns 2 --at 8");
+        Assert.DoesNotContain("go through", output);
+        Assert.Contains("....ababababab....", Rows(edited, "Deco"));
+    }
 }

@@ -54,17 +54,34 @@ static class InsertCommand
         foreach (var kind in new[] { Problem.EndsBefore, Problem.EndsAfter })
             if (Problems(kind).ToArray() is { Length: > 0 } ends)
                 output.AddRange([$"something ends at {at} in these; the new cells continue what is {(kind == Problem.EndsBefore ? "before" : "after")} it:", .. ends]);
-        if (Unknown(fills) is > 0 and var unknown)
+        var lacking = map.Layers.Zip(fills).SelectMany(p => LackingRows(p.First, at, p.Second)).ToArray();
+        if (lacking.Length > 0) output.AddRange([$"the new {axis} lack tiles that are on both sides of them in these {lineName}; copy them in if they should go on:", .. lacking]);
+        var cut = CutPieces.At(map, isColumns, at);
+        if (cut.Length > 0) output.AddRange([$"the new {axis} go through these, which are longer now; look at them, or insert somewhere else:", .. cut.Select(c => $"  {c}")]);
+        if (Unknown(fills) > 0)
         {
             output.Add($"couldn't continue these, since they don't repeat at {at}; the new cells there are empty, or like the cell before them where the layer has no gaps. Check them:");
             output.AddRange(Problems(Problem.Unknown));
-            var better = Enumerable.Range(0, length + 1).Where(p => Math.Abs(p - at) <= 32).Select(p => (At: p, Unknown: p == at ? unknown : Unknown(FillAt(p)) + Crossing(p))).OrderBy(p => p.Unknown).ThenBy(p => Math.Abs(p.At - at)).First();
-            if (better.Unknown < unknown) output.Add($"--at {better.At} {(better.Unknown == 0 ? "would continue everything" : $"would leave only {better.Unknown} {lineName} open")}");
+        }
+        if (Open(at, fills) is > 0 and var open)
+        {
+            var better = Enumerable.Range(1, Math.Max(0, length - 1)).Where(p => p != at && Math.Abs(p - at) <= 32).Select(p => (At: p, Open: Open(p, FillAt(p)))).OrderBy(p => p.Open).ThenBy(p => Math.Abs(p.At - at)).FirstOrDefault((At: at, Open: open));
+            if (better.Open < Math.Min(open, Cut)) output.Add($"--at {better.At} would {(better.Open == 0 ? "continue everything" : $"leave only {better.Open} {lineName} open")} and go through no thing or patch");
         }
         return string.Join("\n", output);
 
         int WholeNumber(string option, int least, int most) => int.TryParse(args.Require(option), out var n) && n >= least && n <= most ? n
             : throw new CliError($"--{option} takes a whole number from {least} to {most}: {args.Get(option)}");
+
+        // How much there is to repair after an insert there. Cutting a thing is worse than anything that can't be continued.
+        int Open(int place, Filled[][] filled) => Unknown(filled) + Cut * (Crossing(place) + CutPieces.At(map, isColumns, place).Length);
+
+        IEnumerable<string> LackingRows(Layer layer, int place, Filled[] filled)
+        {
+            var rows = Enumerable.Range(0, lines).Select(i => (Line: i, Tiles: Pattern.Lacking(LineOf(layer, i), place, filled[i].Cells))).Where(r => r.Tiles.Length > 0).ToArray();
+            var tiles = rows.SelectMany(r => r.Tiles).Distinct().ToArray();
+            if (rows.Length > 0) yield return $"  {Text.Quote(layer.Name)} {lineName} {CellList.Runs(rows.Select(r => r.Line))}: {string.Join(", ", tiles.Take(4).Select(map.TileName))}{(tiles.Length > 4 ? $" and {tiles.Length - 4} more" : "")}";
+        }
 
         int Crossing(int place) => map.Objects.Count(o => isColumns ? o.Bounds.Left < place * size && o.Bounds.Right > place * size : o.Bounds.Top < place * size && o.Bounds.Bottom > place * size);
 
@@ -82,7 +99,7 @@ static class InsertCommand
                 for (var l = 0; l < map.Layers.Length; l++)
                 {
                     var cells = LineOf(map.Layers[l], line);
-                    if (Pattern.Between(cells, place, count) is { } fill) all[l][line] = new(fill.Cells, fill.Period, count % fill.Period == 0 ? Problem.None : Problem.Seam);
+                    if (Pattern.Between(cells, place, count) is { } fill) all[l][line] = new(fill.Cells, fill.Period, fill.IsSeam ? Problem.Seam : Problem.None);
                     else ends.Add((l, line, cells, Pattern.Beside(cells, place, count, before: true), Pattern.Beside(cells, place, count, before: false)));
                 }
             // Something ends here. All lines and layers follow the same side, so that it stays straight and art and collision stay together.
@@ -97,6 +114,9 @@ static class InsertCommand
     static int Unknown(Filled[][] fills) => fills.Sum(f => f.Count(c => c.Problem == Problem.Unknown));
 
     static int Divisor(int a, int b) => b == 0 ? a : Divisor(b, a % b);
+
+    /// <summary>How many lines that can't be continued are as bad as one thing that is cut.</summary>
+    const int Cut = 1000;
 
     enum Problem { None, Seam, EndsBefore, EndsAfter, Unknown }
 

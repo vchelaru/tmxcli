@@ -3,33 +3,62 @@ namespace TmxCli;
 /// <summary>Finds how a row or column of cells repeats around a place, so that more of it can be put in there.</summary>
 static class Pattern
 {
-    /// <summary>How far to each side it looks, and the longest pattern it finds.</summary>
-    const int Reach = 16;
+    /// <summary>How far to each side it looks for ground with odd tiles, and for a pattern that holds without exception.</summary>
+    const int Reach = 16, FarReach = 32;
     /// <summary>The share of cells that may differ in ground with odd tiles here and there, such as cracks.</summary>
     const double Odd = 0.35;
 
     /// <param name="Cells">The new cells.</param>
     /// <param name="Period">After how many cells the pattern repeats.</param>
-    public record Fill(uint[] Cells, int Period);
+    /// <param name="IsSeam">Whether the pattern goes on differently after the new cells.</param>
+    public record Fill(uint[] Cells, int Period, bool IsSeam = false);
 
     /// <summary>New cells that continue what is on both sides, or null when the sides don't belong to one pattern.</summary>
     public static Fill? Between(uint[] line, int at, int count)
     {
-        var (from, to) = Around(line, at);
-        var most = Math.Min(at - from, to - at);
-        // The same cells right before and after the place. Of several lengths, the one that also holds farther away. Where a single tile
-        // goes on, such as a road between its marks, a longer one must be there twice on each side, and otherwise twice on one side.
-        var needed = most > 0 && line[at - 1] == line[at] ? 2 : 1;
-        var exact = Best(line, from, to, Enumerable.Range(1, most).Where(p => Same(line, at - p, at, p) && (p == 1 || TwiceBefore(p) + TwiceAfter(p) >= needed)));
-        if (exact > 0) return Repeat(line[(at - exact)..at], count, 0);
+        // Of the patterns that go on through the place without exception, the one that holds the farthest, and of those the shortest. A
+        // single tile only has to be on both sides. Marks on a road have to be there three times, since two of anything have some distance.
+        var run = Enumerable.Range(1, FarReach * 2 / 3).Select(p => (Period: p, Run: RunOf(p))).Where(r => r.Run.From < at && r.Run.To > at && (r.Period == 1 || r.Run.To - r.Run.From >= 3 * r.Period))
+            .OrderByDescending(r => r.Run.To - r.Run.From).ThenBy(r => r.Period).FirstOrDefault();
+        if (run.Period > 0)
+        {
+            uint At(int offset) => line[run.Run.From + Mod(at - run.Run.From + offset, run.Period)];
+            return new([.. Enumerable.Range(0, count).Select(At)], run.Period, Enumerable.Range(at, run.Run.To - at).Any(i => line[i] != At(i - at + count)));
+        }
 
-        if (!IsFilled(line, at) || Best(line, from, to, Enumerable.Range(1, most / 2)) is var rough && (rough == 0 || Differences(line, from, to, rough) > Odd)) return null;
+        var (from, to) = Around(line, at);
+        if (!IsFilled(line, at) || Best(line, from, to, Enumerable.Range(1, Math.Min(at - from, to - at) / 2)) is var rough && (rough == 0 || Differences(line, from, to, rough) > Odd)) return null;
         // Two kinds of ground that meet here are not one with odd tiles.
         var unit = Usual(line, from, at, rough, at);
-        return unit.SequenceEqual(Usual(line, at, to, rough, at)) ? Repeat(unit, count, 0) : null;
+        return unit.SequenceEqual(Usual(line, at, to, rough, at)) ? Repeat(unit, count, 0) with { IsSeam = count % rough != 0 } : null;
 
-        int TwiceBefore(int p) => at >= 2 * p && Same(line, at - 2 * p, at - p, p) ? 1 : 0;
-        int TwiceAfter(int p) => at + 2 * p <= line.Length && Same(line, at, at + p, p) ? 1 : 0;
+        // The most cells around the place that all repeat after p cells.
+        (int From, int To) RunOf(int p)
+        {
+            var (least, most) = (Math.Max(0, at - FarReach), Math.Min(line.Length, at + FarReach));
+            var longest = (From: at, To: at);
+            // Each pair of equal cells with the place between them can be in another run.
+            for (var first = Math.Max(least, at - p); first < at && first + p < most; first++)
+            {
+                if (line[first] != line[first + p]) continue;
+                var (start, end) = (first, first + 1);
+                while (start > least && line[start - 1] == line[start - 1 + p]) start--;
+                while (end + p < most && line[end] == line[end + p]) end++;
+                if (end + p - start > longest.To - longest.From) longest = (start, end + p);
+                first = end - 1;
+            }
+            return longest;
+        }
+    }
+
+    static int Mod(int a, int b) => (a % b + b) % b;
+
+    /// <summary>Tiles that are on both sides of the place but not in the new cells, although these are long enough to have them. The whole line counts, so a mark that comes far apart is found.</summary>
+    public static uint[] Lacking(uint[] line, int at, uint[] cells)
+    {
+        var ahead = line[at..].ToHashSet();
+        return [.. line[..at].Distinct().Where(t => t != 0 && !cells.Contains(t) && ahead.Contains(t)
+            && Array.IndexOf(line, t, at) - Array.LastIndexOf(line, t, at - 1) <= Math.Max(Reach, cells.Length) * 2)];
     }
 
     /// <summary>New cells that continue only what is before the place, or only what is after it.</summary>
