@@ -194,7 +194,6 @@ public class MirrorTests : LetterMaps
         File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(set)!, "art.png"), File.ReadAllBytes(Png(4, 64, (x, y) => 0x008000ff)));
         Cli.Run("tile", set, set, "--id", $"{Id('w')}", "--polygon", "0,2 2,0 2,2");
         Cli.Run("terrain", set, set, "--name", "Dirt", "--role", ToIds("w=slope"), "--role", ToIds("e=fill"), "--role", ToIds("u=top"));
-        Cli.Run("terrain", set, set, "--name", "Dirt", "--find-under", "--box", "0,0,2,16", "--fill", $"{Id('e')}");
         Cli.Run("tileset", set, "--picture", NewSmallPath(".png"), "--outline", "--box", "0,9,2,3");
         // A slope that got such a shape later has no height to tell the tiles below it.
         File.WriteAllText(set, Regex.Replace(Bytes(set), $"(<tile id=\"{Id('w')}\"[^>]*>\\s*<objectgroup[^>]*>)[\\s\\S]*?(\\s*</objectgroup>)", $"$1<object id=\"1\" x=\"0\" y=\"0\" width=\"2\" height=\"2\"{shape}</object>$2"));

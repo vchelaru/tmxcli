@@ -49,26 +49,6 @@ public class NewFileTests
     }
 
     [Fact]
-    public void SheetsOffTheGridAreRefused()
-    {
-        var spaced = Blocks(40, 24, 8, (2, 2), (11, 2), (20, 11));
-        Assert.Contains("They all do with --margin 2 --spacing 1", Assert.Throws<CliError>(() => NewTileset(spaced, "--tile-size", "8,8")).Message);
-        Assert.StartsWith("8 tiles", NewTileset(spaced, "--tile-size", "8,8", "--margin", "2", "--spacing", "1").Output);
-
-        var loose = Blocks(40, 40, 8, (0, 0), (13, 3), (23, 30));
-        var message = Assert.Throws<CliError>(() => NewTileset(loose, "--tile-size", "8,8")).Message;
-        Assert.StartsWith("2 of the 3 separate pieces", message);
-        Assert.Contains("\n  13,3,8,8\n  23,30,8,8\nNo margin and spacing fits them all", message);
-    }
-
-    [Fact]
-    public void AnOpaqueBackgroundIsPointedOut()
-    {
-        var image = Png(16, 16, (x, y) => x is >= 4 and < 12 && y is >= 8 and < 12 ? Red : Blue);
-        Assert.Contains("If #0000ff, the color along its edges, is background", NewTileset(image, "--tile-size", "4,4").Output);
-    }
-
-    [Fact]
     public void MapLikeAnotherKeepsItsLayersAndFormat()
     {
         var like = Write(MapXml(

@@ -153,7 +153,7 @@ class TerrainEditor(TsxFile original, string terrain)
         var id = Gid.WithoutFlips(tile);
         var shape = TileShape.Of(File.Tiles.GetValueOrDefault(id));
         if (shape is not { IsSlope: true })
-            throw new CliError($"tile {id} has no sloped collision shape, which tells how high the slope is at its sides; give it one first with \"tmxcli tile --id {id} --shape auto\" or --polygon");
+            throw new CliError($"tile {id} has no sloped collision shape, which tells how high the slope is at its sides; give it one first with \"tmxcli tile --id {id} --polygon\"");
         int[] wangId = [.. new SlopeTile(shape, File.TileWidth, File.TileHeight).Solid.Select(s => s ? 1 : 0)];
         if (Set(true)?.Tiles.GetValueOrDefault(id) is { } old && old[WangSet.Bottom] is > 1 and var under)
             foreach (var i in new[] { 3, WangSet.Bottom, 5 }) if (old[i] == under) wangId[i] = under;
@@ -195,7 +195,7 @@ class TerrainEditor(TsxFile original, string terrain)
     }
 
     /// <summary>Leaves a slope without tiles of its own below it.</summary>
-    public void Detach(uint slope)
+    void Detach(uint slope)
     {
         var wangId = (int[])Set(true)!.Tiles[slope].Clone();
         if (wangId[WangSet.Bottom] <= 1) return;

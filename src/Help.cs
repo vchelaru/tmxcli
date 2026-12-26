@@ -323,8 +323,8 @@ static class Help
             --margin <n>       Pixels before the first tile, at the left and at the top.
             --spacing <n>      Pixels between tiles.
             --name <text>      The file's name by default.
-            Refuses a sheet whose pieces don't start on that one grid and lists them; cut such a sheet up first. <out.tsx> must be new, and
-            stores the image's path from its own folder.
+            Every tile is cut on that one grid; look at the result with "tmxcli tileset --picture". <out.tsx> must be new, and stores the
+            image's path from its own folder.
             Then "tmxcli tile" gives tiles their type and collision, "tmxcli terrain" says which are edges, corners and slopes, and
             "tmxcli tileset --picture" shows it all.
             """,
@@ -351,7 +351,6 @@ static class Help
             "aecli edit" changes its frames. "Grass=top-left" is the tile's role in the terrain Grass, as "tmxcli terrain --help" explains them;
             a list of eight numbers is a terrain made in Tiled that isn't in those terms.
             "Grass/H=under:85" is its role when it is mirrored.
-            A slope whose shape misses the next one by a few pixels is named at the end, with the command that corrects it.
             --picture <out.png>   Draw the tileset enlarged instead: every tile with its id above it, its collision shape in the color of its
                                   type, a yellow line beside each side where its terrain ends and a yellow square at an inner corner. Below
                                   the tiles is each slope on top of the tile that goes under it.
@@ -367,8 +366,6 @@ static class Help
             --box x,y,w,h                 All tiles in a box of the image, in columns and rows of tiles. Repeat for more, also with --id.
             --type <text>                 "" clears it.
             --shape <name>                The collision shape of each of the tiles: full, top-half, bottom-half, left-half, right-half or none.
-                                          "auto" suggests one from the visible pixels, for each tile by itself: the whole tile, or the part on
-                                          one side of a straight line, at any angle. It says how well each fits and leaves out those that don't.
             --polygon "x,y x,y x,y ..."   The corners of a convex shape in pixels, Y down, from the tile's corner. With a --box it is drawn over the
                                           whole box and each tile gets its part, so one polygon makes a slope that is several tiles long.
             --probability <number>        How often Tiled's random and terrain painting picks the tile. 1 is normal.
@@ -380,37 +377,27 @@ static class Help
             """,
             "tmxcli tile Cave.tsx Cave.tsx --box 4,2,4,1 --type SolidCollision --polygon \"0,16 64,0 64,16\""),
         new("terrain",
-            "Say which tiles are the edges, corners, inside and slopes of a terrain, for \"tmxcli paint\", or have it suggested",
-            "tmxcli terrain <in.tsx> <out.tsx> --name <terrain> [(--box x,y,w,h | --id <id>)... [--from <map.tmx> [--layer <name>]...] [--fill <id>]] [--role <ids>=<role>]... [--remove <id>]... [--find-under]",
+            "Say which tiles are the edges, corners, inside and slopes of a terrain, for \"tmxcli paint\"",
+            "tmxcli terrain <in.tsx> <out.tsx> --name <terrain> [--role <ids>=<role>]... [--remove <id>]...",
             """
-            With only <in.tsx>, lists the terrains that are in it, what each still lacks, and which slopes or tiles below them don't fit.
+            With only <in.tsx>, lists the terrains that are in it, with their tiles and the roles that no tile has.
             The roles are stored as Tiled's own terrain sets, which Tiled's terrain brush uses too.
             --name <terrain>        Such as Grass. A terrain that isn't there is added.
-            --box, --id             The terrain's tiles, in columns and rows of the image or by id. Each one without a role gets one suggested; those
-                                    that have one keep it. A tile whose collision shape is sloped becomes a slope, so set the shapes first. Of the
-                                    others, those whose edge pixels go on from a slope's art are put under it.
-            --from <map.tmx>        Suggest from how a map uses the tiles, which is surer than the art. Tiles it doesn't use go by the art. Give all
-                                    the tiles that the terrain is made of, since a cell with any other tile counts as outside it.
-            --layer <name>          Look only at this layer of that map. Repeat for more.
-            --fill <id>             The plain inside tile that the art is compared with, if the wrong one was picked.
             --role <ids>=<role>     Set the role of a tile, or of several: --role 12,13=top. Repeat for more. Roles:
               fill                    inside, with the terrain on all sides
               top, left, top-left     the sides where the terrain ends, so top-left is an outer corner and left-right a pillar's middle
               inner-top-left          the terrain is on all four sides, but not in the cell up and to the left. Join with +: top+inner-bottom-left
-              slope                   its collision shape tells the height at each side
+              slope                   its collision shape, which it needs first, tells the height at each side
               under:<id>[,<id>...]    goes below those slopes, whose art reaches into it. Slopes that share one such tile share all of them
                                     A mirrored tile is written 142/H, 142/V or 142/HV: --role 142/H=under:85. Its plain one gets the mirrored
                                     role, or keeps its own slopes. This allows mirrored tiles in the whole tileset, as Tiled's "Allowed
                                     Transformations" does, so any role without a tile then gets the mirrored one of the opposite role.
-            --find-under            Look through the whole image for the tiles that go below the slopes, by comparing the edge pixels. A tile that is
-                                    there already stays unless another one fits better, or the slope needs none. A mirrored tile is taken
-                                    where it fits clearly better than any plain one.
             --remove <id>           Take a tile out of the terrain. Repeat for more.
-            Each suggestion says what it comes from, and CHECK when that isn't clear. Look at "tmxcli tileset --picture" afterwards.
+            To choose, look at "tmxcli tileset --picture", which shows each tile with its id, and afterwards with its role too.
             Slopes are in a set of their own, "<terrain> slopes", so that Tiled's brush doesn't mix them with corners.
             Only the text that has to change is rewritten.
             """,
-            "tmxcli terrain Cave.tsx Cave.tsx --name Rock --box 0,0,6,3 --role 14=inner-top-left"),
+            "tmxcli terrain Cave.tsx Cave.tsx --name Rock --role 0=top-left --role 1,2=top --role 3=top-right --role 14=inner-top-left"),
         new("diff",
             "List the cells that differ between two maps or two areas, per layer",
             "tmxcli diff <a.tmx> <b.tmx> [--box x,y,w,h [--to x,y] [--mirror h|v]] [--collision [--layers <changes>] [--type <type>]...] [--engine frb1|frb2]",
