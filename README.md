@@ -6,7 +6,7 @@ Run `tmxcli --help` for the command list and `tmxcli <command> --help` for each 
 
 Building, testing and releasing: [SETUP.md](SETUP.md). Working rules for Claude: [`.claude/skills/tmxcli/SKILL.md`](.claude/skills/tmxcli/SKILL.md), which also ships in the release zip.
 
-`paint` draws or erases terrain of any shape, from a small text drawing or a surface in words: ponds, paths, and hills with slopes. It picks the edge, corner and slope tiles by the roles that `terrain` stored in the tileset, and by the probabilities there.
+`paint` draws or erases terrain of any shape, from a small text drawing or a surface in words: ponds, paths, and hills with slopes. It picks the edge, corner and slope tiles by the roles that `terrain` stored in the tileset, and by the probabilities there. Terrain sets made in Tiled, with corners, edges or several colors, are painted by their colors.
 
 `copy` and `move` take a box of cells on the layers you name, `insert` adds empty columns or rows, and `resize` changes the map's size.
 
@@ -20,7 +20,7 @@ It is a general Tiled tool, with some support for FlatRedBall games: `render --g
 
 - Orthogonal, finite maps with CSV or base64 + gzip layers and single-image tilesets. Anything else is refused.
 - Tile animations in a `.tsx` are edited with `aecli`. Tilesets embedded in a map can't be edited.
-- `tile` gives a tile one collision shape, replacing any it has. `terrain` edits terrain sets of the type mixed with one terrain; others are listed only.
+- `tile` gives a tile one collision shape, replacing any it has. `terrain` edits terrain sets of the type mixed with one terrain; others are listed only, and `paint` takes them.
 - `object` can't rotate objects or edit ones that come from a template.
 - `render --glue` only marks positions; it doesn't draw the items' art or read items from a base screen.
 - `--collision` covers tile layers only. FlatRedBall 2 also makes collision from objects; the output says when a map has some.

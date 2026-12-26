@@ -22,6 +22,9 @@ class Tileset(string mapFile, int tileWidth, int tileHeight, XmlElement element)
         ? Resolve(mapFile, Source).ToLowerInvariant()
         : $"embedded {Name}, {Details.Image.ToLowerInvariant()}, {Details.Count} tiles, {Details.Columns} columns";
 
+    /// <summary>The probabilities by tile id, for tiles that have one. The others have 1.</summary>
+    public Dictionary<uint, double> Weights => Details.Element.All("tile").Where(t => t["probability"] != null).ToDictionary(t => uint.Parse(t["id"]!), t => Num.Parse(t["probability"]!));
+
     public bool IsFile(string tsx) => Source != null && TsxFile.IsSame(Resolve(mapFile, Source), tsx);
 
     /// <summary>Whether the other map, such as an older one saved in another folder, means this file: it has a copy of it, or its path leads nowhere there.</summary>

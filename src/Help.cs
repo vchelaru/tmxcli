@@ -128,12 +128,14 @@ static class Help
             "tmxcli replace Level1.tmx Level1.tmx --tile Tile_Sheet:38=Tile_Sheet:102 --tile Tile_Sheet:39=Tile_Sheet:103 --layer Ground"),
         new("paint",
             "Paint or erase terrain of any shape, such as a pond, a path or a hill with slopes",
-            "tmxcli paint <in.tmx> <out.tmx> --terrain <name> [--to-layer <name>] [--draw <rows> --at x,y | --profile <steps> --at x,y [--down-to <row>]] [--box x,y,w,h]... [--erase x,y,w,h]... [--open <sides>]",
+            "tmxcli paint <in.tmx> <out.tmx> --terrain <name> [--color <name>] [--to-layer <name>] [--draw <rows> --at x,y | --profile <steps> --at x,y [--down-to <row>]] [--box x,y,w,h]... [--erase x,y,w,h]... [--open <sides>]",
             $$"""
             Does what Tiled's terrain brush does: picks the edge, corner, inner corner, inside and slope tiles by their roles in the tileset, and
             repairs the same terrain beside the shape so that it joins. Of several tiles with a role it picks by their probabilities in the
             tileset. A tile that is there and fits stays, so a second run of the same command changes nothing.
-            --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain"; "tmxcli tileset" lists them.
+            --terrain <name>  A terrain stored in the map's tileset with "tmxcli terrain", or a terrain set made in Tiled; "tmxcli terrain <set.tsx>"
+                              lists them.
+            --color <name>    The color to paint, by its name or its number counted from 1. Only a set with several colors needs it.
             --to-layer <name> The layer to paint on, which only a map with one tile layer doesn't need. Other layers stay as they are; paint
                               collision with "tmxcli set".
             The shape, in which --draw and --profile go over --erase and --erase over --box:
@@ -156,6 +158,15 @@ static class Help
             Terrain goes on past the border of the map. Erased cells become empty.
             If a cell needs a tile that isn't there, nothing is painted, and the message names the role and the cells. Where no plain tile
             has a role, a mirrored one is used if the tileset allows that; the output names those cells.
+
+            A terrain set made in Tiled whose tiles have no roles (corner sets, edge sets, and sets with several colors) is painted by its colors:
+              Corner set  Each # has the color at all four corners, so the transition is in the cells around the shape, outside the drawing.
+              Edge set    The color goes from each # to the # beside, above or below it, as a road does. A # alone is refused.
+              Mixed set   As one of those if its tiles have the color only at corners or only on sides, else on all of each #.
+            - takes every color away. Where two colors have no tile in common, those between them are put in, so cells further out can change
+            too: the output names the terrain that did outside the shape. A cell around it that no tile fits stays as it was and is named, and
+            a drawn one is refused. This is one stroke, as in Tiled; where a cell found no tile, the same command again can change more.
+            --profile, --open, / and \ are only for terrain with roles.
 
             Example: a hill with a slope on each side, on ground whose top row is 17:
               tmxcli paint Level1.tmx Level1.tmx --terrain Grass --to-layer Ground --at 20,15 --draw '../##\..|./####\.'
@@ -348,7 +359,8 @@ static class Help
             """
             Lists the tiles that have any of these. "animated" marks the tile that holds an animation; "aecli describe <set.tsx>" shows and
             "aecli edit" changes its frames. "Grass=top-left" is the tile's role in the terrain Grass, as "tmxcli terrain --help" explains them;
-            a list of eight numbers is a terrain made in Tiled that isn't in those terms.
+            a list of eight numbers is a terrain set made in Tiled without roles: the number of the color, or 0 for none, on the top side, at the
+            top right corner and so on clockwise.
             "Grass/H=under:85" is its role when it is mirrored.
             --picture <out.png>   Draw the tileset enlarged instead: every tile with its id above it, its collision shape in the color of its
                                   type, a yellow line beside each side where its terrain ends and a yellow square at an inner corner. Below
@@ -379,7 +391,8 @@ static class Help
             "Say which tiles are the edges, corners, inside and slopes of a terrain, for \"tmxcli paint\"",
             "tmxcli terrain <in.tsx> <out.tsx> --name <terrain> [--role <ids>=<role>]... [--remove <id>]...",
             """
-            With only <in.tsx>, lists the terrains that are in it, with their tiles and the roles that no tile has.
+            With only <in.tsx>, lists the terrains that are in it, with their tiles and the roles that no tile has, or the colors of a set made in
+            Tiled without roles. "tmxcli paint" takes those too, but their tiles are marked in Tiled.
             The roles are stored as Tiled's own terrain sets, which Tiled's terrain brush uses too.
             --name <terrain>        Such as Grass. A terrain that isn't there is added.
             --role <ids>=<role>     Set the role of a tile, or of several: --role 12,13=top. Repeat for more. Roles:

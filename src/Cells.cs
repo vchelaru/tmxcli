@@ -75,6 +75,17 @@ static class CellList
     /// <summary>"replaced 3 cells of other tiles: Trees:4 x2, Trees:5 x1".</summary>
     public static string Replaced(TmxMap map, uint[] gids) => $"replaced {gids.Length} cells of other tiles: {string.Join(", ", gids.GroupBy(g => g).OrderByDescending(g => g.Count()).Select(g => $"{map.TileName(g.Key)} x{g.Count()}"))}";
 
+    /// <summary>What to say about cells that a layer's new terrain took: the tiles that were there, and the layers that are in front.</summary>
+    public static IEnumerable<string> OverOthers(TmxMap map, string layer, int[] cells)
+    {
+        var old = map.FindLayer(layer).Gids;
+        uint[] covered = [.. cells.Select(i => old[i]).Where(g => g != 0)];
+        if (covered.Length > 0) yield return Replaced(map, covered);
+        var behind = map.Layers.SkipWhile(l => l.Name != layer).Skip(1).Where(l => l.Visible && l.MovesWithMap)
+            .Select(l => (l.Name, Cells: cells.Where(i => l.Gids[i] != 0).ToArray())).Where(l => l.Cells.Length > 0).ToArray();
+        if (behind.Length > 0) yield return $"what is on {string.Join(" and ", behind.Select(l => Text.Quote(l.Name)))} stays in front of it here:\n{Rows(map, behind.SelectMany(l => l.Cells))}";
+    }
+
     /// <summary>"3-9,14".</summary>
     public static string Runs(IEnumerable<int> numbers)
     {

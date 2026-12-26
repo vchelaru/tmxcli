@@ -22,8 +22,8 @@ static class TilesetCommand
         foreach (var id in file.Tiles.Keys.Concat(sets.SelectMany(s => s.Tiles.Keys).Except(file.Tiles.Keys).Order()))
         {
             var tile = file.Tiles.GetValueOrDefault(id);
-            var roles = string.Concat(sets.Where(s => s.Tiles.ContainsKey(id)).SelectMany(s => s.IsSlopes && s.HasRoles && s.UsesOf(id) is { Length: > 0 } uses
-                ? uses.Select(u => $" {Text.Quote(s.Terrain)}{(u.Flips == 0 ? "" : $"/{Gid.FlipLetters(u.Flips)}")}=under:{string.Join(",", u.Slopes)}") : [$" {Text.Quote(s.HasRoles ? s.Terrain : s.Name)}={s.Describe(id).Replace(' ', ':')}"]));
+            var roles = string.Concat(sets.Where(s => s.Tiles.ContainsKey(id)).SelectMany(s => s.IsSlopes && s.UsesOf(id) is { Length: > 0 } uses
+                ? uses.Select(u => $" {Text.Quote(s.Terrain)}{(u.Flips == 0 ? "" : $"/{Gid.FlipLetters(u.Flips)}")}=under:{string.Join(",", u.Slopes)}") : [$" {Text.Quote(s.Terrain)}={s.Describe(id).Replace(' ', ':')}"]));
             if (tile == null)
             {
                 if (ids?.Contains(id) != false && type == null) output.Add($"{id}{roles}");

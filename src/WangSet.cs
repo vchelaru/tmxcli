@@ -22,11 +22,21 @@ class WangSet
     /// <summary>The ways in which the tileset allows its tiles to be mirrored, the plain one first.</summary>
     public uint[] Flips { get; }
 
-    public bool IsSlopes => Name.EndsWith(Suffix, StringComparison.Ordinal);
+    /// <summary>"corner", "edge" or "mixed".</summary>
+    public string Type => Element["type"] ?? "mixed";
+
+    /// <summary>Whether it holds a terrain's slopes. A set that was made in Tiled can have such a name too.</summary>
+    public bool IsSlopes { get; }
     public string Terrain => IsSlopes ? Name[..^Suffix.Length] : Name;
 
-    /// <summary>Whether its tiles can have roles.</summary>
-    public bool HasRoles => Element["type"] == "mixed" && (IsSlopes || Colors.Length == 1);
+    /// <summary>Whether "tmxcli terrain" can give its tiles roles.</summary>
+    public bool TakesRoles => IsSlopes || (Type == "mixed" && Colors.Length == 1);
+
+    /// <summary>Whether its tiles have roles. Those of other sets made in Tiled have only colors.</summary>
+    public bool HasRoles { get; }
+
+    /// <summary>What messages call each color, and what --color takes: its name, or its number when it has no name of its own.</summary>
+    public string[] ColorNames => [.. Colors.Select((c, i) => c == "" || Colors.Count(other => other == c) > 1 ? $"{i + 1}" : Text.Quote(c))];
 
     WangSet(XmlElement element, string file, uint flips)
     {
@@ -40,6 +50,10 @@ class WangSet
             if (id.Length != 8 || id.Any(c => c < 0)) throw new CliError($"{file}: terrain set {Text.Quote(Name)} is in the format of Tiled 1.4 or older; save the tileset in a newer Tiled first");
             Tiles[uint.Parse(tile["tileid"]!)] = id;
         }
+        // A slope is solid along a side, and the colors after the first are those that "tmxcli terrain" adds.
+        IsSlopes = Type == "mixed" && Name.EndsWith(Suffix, StringComparison.Ordinal) && Colors.Skip(1).All(c => c.StartsWith("under ", StringComparison.Ordinal))
+            && (Tiles.Count == 0 || Tiles.Values.Any(w => w[0] + w[2] + w[4] + w[6] > 0));
+        HasRoles = TakesRoles && (IsSlopes || Tiles.Count == 0 || Tiles.Values.Any(w => TerrainRole.Of(w, 1) != null));
     }
 
     public static WangSet[] AllOf(TsxFile file) => AllOf(file.Element, file.File);
@@ -49,11 +63,12 @@ class WangSet
     /// <summary>How a tileset allows its tiles to be mirrored.</summary>
     public static uint FlipsOf(XmlElement tileset) => tileset.First("transformations") is not { } allowed ? 0 : (allowed["hflip"] == "1" ? Gid.H : 0) | (allowed["vflip"] == "1" ? Gid.V : 0);
 
-    /// <summary>The wangid of the mirrored tile.</summary>
+    /// <summary>The wangid of the mirrored or turned tile. The diagonal flip comes before the other two, as in Tiled.</summary>
     public static int[] Flip(int[] wangId, uint flips) => [.. Enumerable.Range(0, 8).Select(i =>
     {
         if ((flips & Gid.H) != 0) i = (8 - i) % 8;
         if ((flips & Gid.V) != 0) i = (12 - i) % 8;
+        if ((flips & Gid.D) != 0) i = (14 - i) % 8;
         return wangId[i];
     })];
 
@@ -63,7 +78,7 @@ class WangSet
     public IEnumerable<uint> Slopes => Tiles.Where(t => !IsUnder(t.Value)).Select(t => t.Key);
 
     /// <summary>The tiles that go below slopes, with those slopes. One that does so mirrored has the flips on its id.</summary>
-    public Dictionary<uint, uint[]> Under => Tiles.Where(t => IsUnder(t.Value)).SelectMany(t => Flips.Select(f => (Tile: t.Key | f, Slopes: Slopes.Where(s => Fits(Tiles[s], Flip(t.Value, f), f)).ToArray())))
+    public Dictionary<uint, uint[]> Under => !IsSlopes ? [] : Tiles.Where(t => IsUnder(t.Value)).SelectMany(t => Flips.Select(f => (Tile: t.Key | f, Slopes: Slopes.Where(s => Fits(Tiles[s], Flip(t.Value, f), f)).ToArray())))
         .Where(u => u.Slopes.Length > 0 || Gid.FlipsOf(u.Tile) == 0).ToDictionary(u => u.Tile, u => u.Slopes);
 
     static bool Fits(int[] slope, int[] tile, uint flips)
@@ -82,7 +97,7 @@ class WangSet
     public string Describe(uint id)
     {
         var wangId = Tiles[id];
-        if (HasRoles && IsSlopes)
+        if (IsSlopes)
             return !IsUnder(wangId) ? "slope" : UsesOf(id) is { Length: > 0 } uses ? string.Join(", ", uses.Select(u => $"{(u.Flips == 0 ? "" : $"/{Gid.FlipLetters(u.Flips)} ")}under {string.Join(",", u.Slopes)}")) : "under ";
         return HasRoles && TerrainRole.Of(wangId, 1) is { } role ? $"{role}" : $"[{string.Join(",", wangId)}]";
     }
@@ -98,7 +113,7 @@ class TerrainEditor(TsxFile original, string terrain)
 
     public TsxFile File { get; private set; } = original;
 
-    public WangSet? Set(bool slopes) => WangSet.AllOf(File).FirstOrDefault(s => s.Name == (slopes ? WangSet.SlopesOf(terrain) : terrain));
+    public WangSet? Set(bool slopes) => WangSet.AllOf(File).FirstOrDefault(s => s.IsSlopes == slopes && s.Terrain == terrain);
 
     public uint[] Slopes => [.. Set(true)?.Slopes ?? []];
 
@@ -276,11 +291,11 @@ class TerrainEditor(TsxFile original, string terrain)
 
     void Place(uint id, bool slopes, int[] wangId)
     {
+        if (WangSet.AllOf(File).FirstOrDefault(s => s.Name == terrain ? !s.TakesRoles : s.Name == WangSet.SlopesOf(terrain) && !s.IsSlopes) is { } other)
+            throw new CliError($"terrain set {Text.Quote(other.Name)} was made in Tiled with {(other.Type != "mixed" ? $"the type {other.Type}" : $"{other.Colors.Length} terrains")}; roles are for sets of the type mixed with one terrain. Pick another --name");
         RemoveFrom(id, !slopes);
         if (Set(slopes) == null) AddSet(slopes ? WangSet.SlopesOf(terrain) : terrain);
         var set = Set(slopes)!;
-        if (!set.HasRoles)
-            throw new CliError($"terrain set {Text.Quote(set.Name)} was made in Tiled with {(set.Element["type"] != "mixed" ? $"the type {set.Element["type"]}" : $"{set.Colors.Length} terrains")}; roles are for sets of the type mixed with one terrain. Pick another --name");
         var text = string.Join(",", wangId);
         if (set.TileElement(id) is { } tile)
         {

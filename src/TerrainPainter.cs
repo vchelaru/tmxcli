@@ -57,7 +57,7 @@ class TerrainPainter
             if (isMirrored) mirrored[i] = need.Role;
             if (choices.Any(c => c.Gid == old[i])) continue;
             if (choices.Count == 0) (missing.TryGetValue($"{need}", out var list) ? list : missing[$"{need}"] = []).Add(i);
-            else art[i] = Pick(choices, i);
+            else art[i] = TileChoice.Pick(choices, i % map.Width, i / map.Width);
         }
         if (missing.Count > 0)
             throw new CliError($"{tiles.Name} has no tile for these cells:\n{string.Join("\n", missing.Select(m => $"  {m.Key}\n{Rows(m.Value)}"))}\n" +
@@ -66,11 +66,7 @@ class TerrainPainter
         foreach (var (i, what) in drawn)
             if (what == '-' && before.Ground[i]) art[i] = 0;
 
-        var covered = drawn.Keys.Where(i => after.Ground[i] && old[i] != 0 && !before.Ground[i]).ToArray();
-        if (covered.Length > 0) notes.Add(CellList.Replaced(map, [.. covered.Select(i => old[i])]));
-        var behind = map.Layers.SkipWhile(l => l.Name != tiles.Layer).Skip(1).Where(l => l.Visible && l.MovesWithMap)
-            .Select(l => (l.Name, Cells: drawn.Keys.Where(i => after.Ground[i] && !before.Ground[i] && l.Gids[i] != 0).ToArray())).Where(l => l.Cells.Length > 0).ToArray();
-        if (behind.Length > 0) notes.Add($"what is on {string.Join(" and ", behind.Select(l => Text.Quote(l.Name)))} stays in front of it here:\n{Rows(behind.SelectMany(l => l.Cells))}");
+        notes.AddRange(CellList.OverOthers(map, tiles.Layer, [.. drawn.Keys.Where(i => after.Ground[i] && !before.Ground[i])]));
         if (plain.Count > 0) notes.Add($"it has no tiles for inner corners, so these got the tile without one:\n{Rows(plain)}");
         if (mirrored.Count > 0) notes.Add($"no plain tile fits here, so these got mirrored ones, {tiles.MirrorReason}:\n{string.Join("\n", mirrored.GroupBy(m => (m.Value, art[m.Key])).Select(g => $"  {map.TileName(g.Key.Item2)} for {g.Key.Value}\n{Rows(g.Select(m => m.Key))}"))}");
         var broken = touched.Where(i => !drawn.ContainsKey(i) && after.LooseSides(i).Except(before.LooseSides(i)).Any()).ToArray();
@@ -163,19 +159,7 @@ class TerrainPainter
     IEnumerable<uint> InOrder(IEnumerable<TileChoice> choices, int cell)
     {
         var all = choices.ToArray();
-        return all.Length == 0 ? [] : all.Select(c => c.Gid).Where(g => g == old[cell]).Append(Pick(all, cell)).Concat(all.Select(c => c.Gid)).Distinct();
-    }
-
-    /// <summary>Picks by weight. The same cell always gets the same tile, whatever else is painted.</summary>
-    uint Pick(IReadOnlyList<TileChoice> choices, int cell)
-    {
-        var hash = (ulong)(cell % map.Width) * 0x9E3779B97F4A7C15 ^ (ulong)(cell / map.Width) * 0xC2B2AE3D27D4EB4F;
-        hash = (hash ^ hash >> 30) * 0xBF58476D1CE4E5B9;
-        hash = (hash ^ hash >> 27) * 0x94D049BB133111EB;
-        var at = ((hash ^ hash >> 31) >> 11) / (double)(1UL << 53) * choices.Sum(c => c.Weight);
-        foreach (var c in choices)
-            if ((at -= c.Weight) < 0) return c.Gid;
-        return choices[0].Gid;
+        return all.Length == 0 ? [] : all.Select(c => c.Gid).Where(g => g == old[cell]).Append(TileChoice.Pick(all, cell % map.Width, cell / map.Width)).Concat(all.Select(c => c.Gid)).Distinct();
     }
 
     int Index((int X, int Y) c) => c.Y * map.Width + c.X;
